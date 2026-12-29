@@ -1,0 +1,28 @@
+{
+  "name": "service-router",
+  "version": "0.1.7",
+  "description": "PharosDeck (灯塔) — 离线自托管的团队内网服务灯塔、加密凭据库、健康中心与 MCP 服务端",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*",
+    "tools"
+  ],
+  "scripts": {
+    "build": "npm run build -w @service-router/contracts && npm run build -w @service-router/server && npm run build -w @service-router/tools && npm run build -w @service-router/web",
+    "typecheck": "npm run typecheck -w @service-router/contracts && npm run typecheck -w @service-router/server && npm run typecheck -w @service-router/tools && npm run typecheck -w @service-router/web",
+    "test": "npm run test -w @service-router/server && node --test apps/web/test/*.test.ts",
+    "dev:server": "npm run dev -w @service-router/server",
+    "dev:web": "npm run dev -w @service-router/web",
+    "cli": "node tools/dist/cli.js"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.3"
+  }
+}

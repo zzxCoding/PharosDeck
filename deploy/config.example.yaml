@@ -1,0 +1,53 @@
+# PharosDeck（灯塔）非敏感运行配置模板（挂载至 /app/config/config.yaml）
+# 严禁在此文件中填写主密钥、TLS 私钥或业务密码。
+
+# 系统展示名称与副标题（亦可在网页端「系统管理 → 系统设置」实时修改）
+systemName: "PharosDeck"
+systemSubtitle: "灯塔 · 团队内网服务中心"
+
+host: "0.0.0.0"
+port: 8443
+
+dataDir: "/app/data"
+backupDir: "/app/backup"
+secretsDir: "/run/secrets"
+backupRecipientPath: "/app/config/backup-recipient.pub"
+
+tls:
+  enabled: true
+  certPath: "/run/secrets/tls.crt"
+  keyPath: "/run/secrets/tls.key"
+
+# 允许登记和跳转的内网域名或网段白名单（支持通配符 * 与 IPv4 CIDR；亦可在网页端「系统管理 → 入口策略」在线调整）
+allowedHostPatterns:
+  - "*.intra.example"
+  - "*.internal"
+  - "*.local"
+  - "localhost"
+  - "127.0.0.1"
+  - "10.0.0.0/8"
+  - "172.16.0.0/12"
+  - "192.168.0.0/16"
+
+# 是否允许上述 allowedHostPatterns 内的全部主机使用 HTTP（false 时仅放行 legacyHttpHosts）
+allowHttpForAllowedHosts: false
+
+# 是否检测通过入口策略的公网与本机回环入口。仅需检测私有内网地址时设为 false。
+allowProbeExternalHosts: true
+
+# 单独放行的遗留 HTTP 内网主机或网段（生产严格场景可设为 [] 强制全站 HTTPS）
+legacyHttpHosts:
+  - "localhost"
+  - "127.0.0.1"
+  - "10.0.0.0/8"
+  - "172.16.0.0/12"
+  - "192.168.0.0/16"
+
+# 会话与强验证策略
+sessionIdleMinutes: 30
+sessionMaxHours: 8
+stepUpWindowMinutes: 5
+revealAutoHideSeconds: 15
+
+# 自动在线加密备份间隔（小时）；设为 24 表示每 24 小时执行一次，0 表示仅手动/外部 cron 触发
+autoBackupIntervalHours: 24

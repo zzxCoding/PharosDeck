@@ -1,0 +1,31 @@
+# Service Router 单机离线部署 Compose 模板（禁用在线拉取与现场构建）
+# 启动命令：docker compose up -d --pull never --no-build
+services:
+  service-router:
+    image: service-router:0.1.7
+    platform: linux/amd64
+    pull_policy: never
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    ports:
+      # 建议仅监听指定内网网卡 IP，例如 10.0.0.10:8443:8443
+      - "${SR_BIND_IP:-127.0.0.1}:${SR_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./data:/app/data:rw
+      - ./backup:/app/backup:rw
+      - ./config:/app/config:ro
+      - ./secrets/master-key:/run/secrets/master-key:ro
+      - ./secrets/tls.crt:/run/secrets/tls.crt:ro
+      - ./secrets/tls.key:/run/secrets/tls.key:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1024M
