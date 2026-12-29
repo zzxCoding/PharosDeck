@@ -22,6 +22,37 @@
   </p>
 </div>
 
+## 14-second tour
+
+Search for `订单 测试` (Orders · Test), open the matching log entry in the service details, then switch environments, review the vault and try dark mode.
+
+![Search for `订单 测试` (Orders · Test), open the matching log entry in the service details, then switch environments, review the vault and try dark mode.](docs/assets/tour.gif)
+
+*Recorded with demo data in the Chinese UI. No secret values are shown.*
+
+<details>
+<summary><strong>Screenshots · click to enlarge</strong></summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center"><a href="docs/assets/directory.png"><img src="docs/assets/directory.png" alt="Service directory" width="100%" /></a><br /><strong>Service directory</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/dark.png"><img src="docs/assets/dark.png" alt="Dark mode" width="100%" /></a><br /><strong>Dark mode</strong></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="docs/assets/search.png"><img src="docs/assets/search.png" alt="Command palette" width="100%" /></a><br /><strong>Command palette</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/detail.png"><img src="docs/assets/detail.png" alt="Service details" width="100%" /></a><br /><strong>Service details</strong></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="docs/assets/vault.png"><img src="docs/assets/vault.png" alt="Credential vault" width="100%" /></a><br /><strong>Credential vault</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/team.png"><img src="docs/assets/team.png" alt="Team permissions" width="100%" /></a><br /><strong>Team permissions</strong></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="docs/assets/mcp.png"><img src="docs/assets/mcp.png" alt="MCP tools" width="100%" /></a><br /><strong>MCP tools</strong></td>
+  </tr>
+</table>
+
+</details>
+
 ---
 
 ## Why PharosDeck?

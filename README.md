@@ -22,6 +22,37 @@
   </p>
 </div>
 
+## 14 秒操作演示
+
+输入 `订单 测试`，定位订单中心的测试日志入口，再切换环境、查看凭据列表和体验深色模式。
+
+![输入 `订单 测试`，定位订单中心的测试日志入口，再切换环境、查看凭据列表和体验深色模式。](docs/assets/tour.gif)
+
+*使用隔离演示数据录制，未展示密码或密钥值。*
+
+<details>
+<summary><strong>界面截图 · 点击查看原图</strong></summary>
+
+<table>
+  <tr>
+    <td width="50%" align="center"><a href="docs/assets/directory.png"><img src="docs/assets/directory.png" alt="服务导航" width="100%" /></a><br /><strong>服务导航</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/dark.png"><img src="docs/assets/dark.png" alt="深色模式" width="100%" /></a><br /><strong>深色模式</strong></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="docs/assets/search.png"><img src="docs/assets/search.png" alt="智能命令面板" width="100%" /></a><br /><strong>智能命令面板</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/detail.png"><img src="docs/assets/detail.png" alt="服务详情" width="100%" /></a><br /><strong>服务详情</strong></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="docs/assets/vault.png"><img src="docs/assets/vault.png" alt="凭据中心" width="100%" /></a><br /><strong>凭据中心</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/team.png"><img src="docs/assets/team.png" alt="团队授权" width="100%" /></a><br /><strong>团队授权</strong></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="docs/assets/mcp.png"><img src="docs/assets/mcp.png" alt="MCP 工具权限" width="100%" /></a><br /><strong>MCP 工具权限</strong></td>
+  </tr>
+</table>
+
+</details>
+
 ---
 
 ## 为什么做 PharosDeck（灯塔）？
