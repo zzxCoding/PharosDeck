@@ -22,16 +22,16 @@
   </p>
 </div>
 
-## 14-second tour
+## 18-second tour
 
-Search for `订单 测试` (Orders · Test), open the matching log entry in the service details, then switch environments, review the vault and try dark mode.
+Search for `订单 测试` (Orders · Test) to find the test log entry, switch to production, and browse the vault. Back in the directory, open **Account & Preferences** in the top right to switch to dark mode and English.
 
-![Search for `订单 测试` (Orders · Test), open the matching log entry in the service details, then switch environments, review the vault and try dark mode.](docs/assets/tour.gif)
+![PharosDeck v0.1.7 service search, environment switch, vault and display preferences](docs/assets/tour.gif)
 
-*Recorded with demo data in the Chinese UI. No secret values are shown.*
+*Recorded with isolated demo data. No passwords or secret values are shown.*
 
 <details>
-<summary><strong>Screenshots · click to enlarge</strong></summary>
+<summary><strong>Browse 11 screenshots · click to enlarge</strong></summary>
 
 <table>
   <tr>
@@ -40,14 +40,22 @@ Search for `订单 测试` (Orders · Test), open the matching log entry in the 
   </tr>
   <tr>
     <td width="50%" align="center"><a href="docs/assets/search.png"><img src="docs/assets/search.png" alt="Command palette" width="100%" /></a><br /><strong>Command palette</strong></td>
-    <td width="50%" align="center"><a href="docs/assets/detail.png"><img src="docs/assets/detail.png" alt="Service details" width="100%" /></a><br /><strong>Service details</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/detail.png"><img src="docs/assets/detail.png" alt="Test environment" width="100%" /></a><br /><strong>Test environment</strong></td>
   </tr>
   <tr>
     <td width="50%" align="center"><a href="docs/assets/vault.png"><img src="docs/assets/vault.png" alt="Credential vault" width="100%" /></a><br /><strong>Credential vault</strong></td>
     <td width="50%" align="center"><a href="docs/assets/team.png"><img src="docs/assets/team.png" alt="Team permissions" width="100%" /></a><br /><strong>Team permissions</strong></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><a href="docs/assets/mcp.png"><img src="docs/assets/mcp.png" alt="MCP tools" width="100%" /></a><br /><strong>MCP tools</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/mcp.png"><img src="docs/assets/mcp.png" alt="MCP tool permissions" width="100%" /></a><br /><strong>MCP tool permissions</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/list.png"><img src="docs/assets/list.png" alt="Group filter and paginated list" width="100%" /></a><br /><strong>Group filter and paginated list</strong></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="docs/assets/preferences.png"><img src="docs/assets/preferences.png" alt="Account & Preferences" width="100%" /></a><br /><strong>Account & Preferences</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/policy.png"><img src="docs/assets/policy.png" alt="Session timeouts" width="100%" /></a><br /><strong>Session timeouts</strong></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="docs/assets/english.png"><img src="docs/assets/english.png" alt="English interface in dark mode" width="100%" /></a><br /><strong>English interface in dark mode</strong></td>
   </tr>
 </table>
 

@@ -22,16 +22,16 @@
   </p>
 </div>
 
-## 14 秒操作演示
+## 18 秒操作演示
 
-输入 `订单 测试`，定位订单中心的测试日志入口，再切换环境、查看凭据列表和体验深色模式。
+输入 `订单 测试` 定位订单中心的测试日志入口，切换到生产环境，再查看凭据列表。回到首页后，从右上角的「账号与偏好设置」切换深色模式和英文界面。
 
-![输入 `订单 测试`，定位订单中心的测试日志入口，再切换环境、查看凭据列表和体验深色模式。](docs/assets/tour.gif)
+![PharosDeck v0.1.7 演示：搜索入口、切换环境、浏览凭据列表和调整界面偏好](docs/assets/tour.gif)
 
 *使用隔离演示数据录制，未展示密码或密钥值。*
 
 <details>
-<summary><strong>界面截图 · 点击查看原图</strong></summary>
+<summary><strong>查看 11 张界面截图 · 点击图片放大</strong></summary>
 
 <table>
   <tr>
@@ -39,15 +39,23 @@
     <td width="50%" align="center"><a href="docs/assets/dark.png"><img src="docs/assets/dark.png" alt="深色模式" width="100%" /></a><br /><strong>深色模式</strong></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><a href="docs/assets/search.png"><img src="docs/assets/search.png" alt="智能命令面板" width="100%" /></a><br /><strong>智能命令面板</strong></td>
-    <td width="50%" align="center"><a href="docs/assets/detail.png"><img src="docs/assets/detail.png" alt="服务详情" width="100%" /></a><br /><strong>服务详情</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/search.png"><img src="docs/assets/search.png" alt="命令搜索" width="100%" /></a><br /><strong>命令搜索</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/detail.png"><img src="docs/assets/detail.png" alt="测试环境详情" width="100%" /></a><br /><strong>测试环境详情</strong></td>
   </tr>
   <tr>
     <td width="50%" align="center"><a href="docs/assets/vault.png"><img src="docs/assets/vault.png" alt="凭据中心" width="100%" /></a><br /><strong>凭据中心</strong></td>
     <td width="50%" align="center"><a href="docs/assets/team.png"><img src="docs/assets/team.png" alt="团队授权" width="100%" /></a><br /><strong>团队授权</strong></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><a href="docs/assets/mcp.png"><img src="docs/assets/mcp.png" alt="MCP 工具权限" width="100%" /></a><br /><strong>MCP 工具权限</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/mcp.png"><img src="docs/assets/mcp.png" alt="MCP 工具权限" width="100%" /></a><br /><strong>MCP 工具权限</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/list.png"><img src="docs/assets/list.png" alt="分组筛选与清单分页" width="100%" /></a><br /><strong>分组筛选与清单分页</strong></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="docs/assets/preferences.png"><img src="docs/assets/preferences.png" alt="账号与偏好设置" width="100%" /></a><br /><strong>账号与偏好设置</strong></td>
+    <td width="50%" align="center"><a href="docs/assets/policy.png"><img src="docs/assets/policy.png" alt="登录会话与超时策略" width="100%" /></a><br /><strong>登录会话与超时策略</strong></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><a href="docs/assets/english.png"><img src="docs/assets/english.png" alt="英文界面 · 深色模式" width="100%" /></a><br /><strong>英文界面 · 深色模式</strong></td>
   </tr>
 </table>
 
