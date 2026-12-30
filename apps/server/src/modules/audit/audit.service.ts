@@ -68,11 +68,11 @@ export class AuditService {
     }
   }
 
-  queryTeamEvents(
+  private buildTeamWhere(
     teamId: string,
     query: AuditQuery,
     onlyActorUserId?: string,
-  ): AuditEventDto[] {
+  ): { whereSql: string; params: (string | number)[] } {
     const clauses: string[] = ['a.team_id = ?'];
     const params: (string | number)[] = [teamId];
 
@@ -104,7 +104,34 @@ export class AuditService {
       clauses.push('a.created_at <= ?');
       params.push(query.to);
     }
+    return { whereSql: clauses.join(' AND '), params };
+  }
 
+  countTeamEvents(teamId: string, query: AuditQuery, onlyActorUserId?: string): number {
+    const { whereSql, params } = this.buildTeamWhere(teamId, query, onlyActorUserId);
+    const row = this.appDb.db
+      .prepare(`SELECT COUNT(*) AS cnt FROM audit_events a WHERE ${whereSql}`)
+      .get(...params) as { cnt: number };
+    return row.cnt;
+  }
+
+  listTeamActionNames(teamId: string, onlyActorUserId?: string): string[] {
+    const rows = onlyActorUserId
+      ? (this.appDb.db
+          .prepare('SELECT DISTINCT action FROM audit_events WHERE team_id = ? AND actor_user_id = ? ORDER BY action ASC')
+          .all(teamId, onlyActorUserId) as Array<{ action: string }>)
+      : (this.appDb.db
+          .prepare('SELECT DISTINCT action FROM audit_events WHERE team_id = ? ORDER BY action ASC')
+          .all(teamId) as Array<{ action: string }>);
+    return rows.map((r) => r.action);
+  }
+
+  queryTeamEvents(
+    teamId: string,
+    query: AuditQuery,
+    onlyActorUserId?: string,
+  ): AuditEventDto[] {
+    const { whereSql, params } = this.buildTeamWhere(teamId, query, onlyActorUserId);
     params.push(query.limit, query.offset);
 
     const rows = this.appDb.db
@@ -115,7 +142,7 @@ export class AuditService {
                 a.result, a.reason_code, a.created_at
          FROM audit_events a
          LEFT JOIN users u ON u.id = a.actor_user_id
-         WHERE ${clauses.join(' AND ')}
+         WHERE ${whereSql}
          ORDER BY a.created_at DESC
          LIMIT ? OFFSET ?`,
       )
@@ -150,6 +177,30 @@ export class AuditService {
       reasonCode: r.reason_code,
       createdAt: r.created_at,
     }));
+  }
+
+  countSystemEvents(query: AuditQuery): number {
+    const clauses: string[] = ['a.team_id IS NULL'];
+    const params: (string | number)[] = [];
+    if (query.action) {
+      clauses.push('a.action = ?');
+      params.push(query.action);
+    }
+    if (query.result) {
+      clauses.push('a.result = ?');
+      params.push(query.result);
+    }
+    const row = this.appDb.db
+      .prepare(`SELECT COUNT(*) AS cnt FROM audit_events a WHERE ${clauses.join(' AND ')}`)
+      .get(...params) as { cnt: number };
+    return row.cnt;
+  }
+
+  listSystemActionNames(): string[] {
+    const rows = this.appDb.db
+      .prepare('SELECT DISTINCT action FROM audit_events WHERE team_id IS NULL ORDER BY action ASC')
+      .all() as Array<{ action: string }>;
+    return rows.map((r) => r.action);
   }
 
   querySystemEvents(query: AuditQuery): AuditEventDto[] {

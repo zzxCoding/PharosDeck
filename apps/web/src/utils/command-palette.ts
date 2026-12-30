@@ -14,6 +14,7 @@ export interface CommandPaletteContext {
   isAuditor: boolean;
   isPlatformAdmin: boolean;
   theme: 'light' | 'dark';
+  locale?: 'zh-CN' | 'en-US';
 }
 
 export type BuiltinCommandId =
@@ -35,7 +36,8 @@ export type BuiltinCommandId =
   | 'go_mcp'
   | 'go_audit'
   | 'go_admin'
-  | 'toggle_theme';
+  | 'toggle_theme'
+  | 'toggle_locale';
 
 export interface PaletteCommandItem {
   id: BuiltinCommandId;
@@ -295,6 +297,15 @@ export function buildAvailableCommands(
     icon: ctx.theme === 'dark' ? 'Sun' : 'Moon',
     keywords: ['深色主题', '浅色主题', '暗黑模式', '切换主题', 'theme', 'dark', 'light', 'qhzt'],
     priority: 32,
+  });
+
+  list.push({
+    id: 'toggle_locale',
+    title: ctx.locale === 'en-US' ? '切换为简体中文界面' : '切换为英文界面',
+    subtitle: '立即切换工作台显示语言（中 / 英）',
+    icon: 'Globe',
+    keywords: ['语言', '中英文', '切换语言', '英文', '中文', 'language', 'locale', 'english', 'chinese', 'qhyy'],
+    priority: 31,
   });
 
   return list;

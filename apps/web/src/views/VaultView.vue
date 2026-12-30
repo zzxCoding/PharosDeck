@@ -11,6 +11,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { apiRequest } from '../api/client';
 import HuiBadge from '../components/HuiBadge.vue';
+import HuiPagination from '../components/HuiPagination.vue';
 import HuiSelect from '../components/HuiSelect.vue';
 import Icon from '../components/Icon.vue';
 import RevealModal from '../components/RevealModal.vue';
@@ -38,6 +39,8 @@ const loading = ref(false);
 const q = ref('');
 const kindFilter = ref('all');
 const envFilter = ref('');
+const credPage = ref(1);
+const credPageSize = ref(15);
 
 const selectedCred = ref<CredentialSummaryDto | null>(null);
 const drawerRef = ref<HTMLElement | null>(null);
@@ -684,6 +687,28 @@ function kindIcon(kind: CredentialKind): string {
     ssh_key: 'FileKey2',
   }[kind];
 }
+
+const pagedCredentials = computed(() => {
+  const maxPage = Math.max(1, Math.ceil(filteredCredentials.value.length / credPageSize.value));
+  const safe = Math.min(credPage.value, maxPage);
+  const start = (safe - 1) * credPageSize.value;
+  return filteredCredentials.value.slice(start, start + credPageSize.value);
+});
+
+watch(
+  () => [appStore.activeTeamId, q.value, kindFilter.value, envFilter.value],
+  () => {
+    credPage.value = 1;
+  },
+);
+
+watch(
+  () => filteredCredentials.value.length,
+  (len) => {
+    const maxPage = Math.max(1, Math.ceil(len / credPageSize.value));
+    if (credPage.value > maxPage) credPage.value = maxPage;
+  },
+);
 </script>
 
 <template>
@@ -746,7 +771,7 @@ function kindIcon(kind: CredentialKind): string {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="c in filteredCredentials" :key="c.id">
+            <tr v-for="c in pagedCredentials" :key="c.id">
               <td>
                 <button type="button" class="secretname" @click="openDrawer(c)">
                   <span class="token" :data-kind="c.kind">
@@ -857,7 +882,14 @@ function kindIcon(kind: CredentialKind): string {
             </tr>
           </tbody>
         </table>
-        <div class="table-end">共 {{ filteredCredentials.length }} 条可见凭据</div>
+        <HuiPagination
+          :page="credPage"
+          :page-size="credPageSize"
+          :total="filteredCredentials.length"
+          :page-size-options="[15, 30, 50, 100]"
+          @update:page="credPage = $event"
+          @update:page-size="credPageSize = $event"
+        />
       </div>
     </section>
 

@@ -53,6 +53,8 @@ import {
   ReviewMcpProposalRequestSchema,
   SecurityPolicyDtoSchema,
   type SecurityPolicyDto,
+  SessionPolicyDtoSchema,
+  type SessionPolicyDto,
   StepUpVerifyRequestSchema,
   TeamSearchRequestSchema,
   TestMcpToolRequestSchema,
@@ -73,6 +75,7 @@ import {
   UpdateServiceGroupRequestSchema,
   UpdateServiceOrderRequestSchema,
   UpdateServiceRequestSchema,
+  UpdateSessionPolicyRequestSchema,
   UpdateTeamPolicyRequestSchema,
   UpdateUrlPolicyRequestSchema,
   UpdateWorkspaceRequestSchema,
@@ -221,6 +224,9 @@ export async function createApp(options: {
     allowProbeExternalHosts: config.allowProbeExternalHosts,
     requireStepUpForReveal: config.requireStepUpForReveal,
     requireTotpForSensitiveActions: config.requireTotpForSensitiveActions,
+    sessionIdleMs: config.sessionIdleMs,
+    sessionMaxMs: config.sessionMaxMs,
+    stepUpWindowMs: config.stepUpWindowMs,
   };
 
   function hydratePersistedRuntimeConfig(): void {
@@ -259,6 +265,18 @@ export async function createApp(options: {
     } else {
       config.requireStepUpForReveal = initialConfigDefaults.requireStepUpForReveal;
       config.requireTotpForSensitiveActions = initialConfigDefaults.requireTotpForSensitiveActions;
+    }
+
+    const persistedSessionPolicy = appDb.getPlatformSetting<SessionPolicyDto>('session_policy');
+    const parsedSess = persistedSessionPolicy ? SessionPolicyDtoSchema.safeParse(persistedSessionPolicy) : null;
+    if (parsedSess?.success) {
+      config.sessionIdleMs = parsedSess.data.sessionIdleMinutes * 60 * 1000;
+      config.sessionMaxMs = parsedSess.data.sessionMaxHours * 60 * 60 * 1000;
+      config.stepUpWindowMs = parsedSess.data.stepUpWindowMinutes * 60 * 1000;
+    } else {
+      config.sessionIdleMs = initialConfigDefaults.sessionIdleMs;
+      config.sessionMaxMs = initialConfigDefaults.sessionMaxMs;
+      config.stepUpWindowMs = initialConfigDefaults.stepUpWindowMs;
     }
   }
 
@@ -813,17 +831,26 @@ export async function createApp(options: {
   app.get('/api/teams/:teamId/incidents', async (req) => {
     const ctx = requireAuth(req);
     const { teamId } = req.params as { teamId: string };
-    const q = req.query as { status?: string; serviceId?: string; limit?: string };
+    const q = req.query as { status?: string; serviceId?: string; limit?: string; offset?: string };
     const status =
       q.status === 'active' || q.status === 'open' || q.status === 'acknowledged' || q.status === 'resolved'
         ? q.status
         : undefined;
+    const limit = q.limit ? Math.min(200, Math.max(1, Number(q.limit) || 80)) : 80;
+    const offset = q.offset ? Math.max(0, Math.floor(Number(q.offset) || 0)) : 0;
     return {
       incidents: health.listIncidents(ctx, teamId, {
         status,
         serviceId: q.serviceId,
-        limit: q.limit ? Number(q.limit) : undefined,
+        limit,
+        offset,
       }),
+      total: health.countIncidents(ctx, teamId, {
+        status,
+        serviceId: q.serviceId,
+      }),
+      limit,
+      offset,
     };
   });
 
@@ -1191,8 +1218,13 @@ export async function createApp(options: {
     const team = identity.getTeamMembership(ctx, teamId);
     const query = parseBody(AuditQuerySchema, req.query ?? {});
     const canViewAll = team.roles.includes('auditor') || team.roles.includes('grant_manager');
+    const actorFilter = canViewAll ? undefined : ctx.user.id;
     return {
-      events: audit.queryTeamEvents(teamId, query, canViewAll ? undefined : ctx.user.id),
+      events: audit.queryTeamEvents(teamId, query, actorFilter),
+      total: audit.countTeamEvents(teamId, query, actorFilter),
+      actions: audit.listTeamActionNames(teamId, actorFilter),
+      limit: query.limit,
+      offset: query.offset,
       scope: canViewAll ? 'team' : 'self',
     };
   });
@@ -1201,7 +1233,13 @@ export async function createApp(options: {
     const ctx = requireAuth(req);
     if (ctx.user.is_platform_admin !== 1) throw forbiddenError('仅平台管理员可查看系统级审计');
     const query = parseBody(AuditQuerySchema, req.query ?? {});
-    return { events: audit.querySystemEvents(query) };
+    return {
+      events: audit.querySystemEvents(query),
+      total: audit.countSystemEvents(query),
+      actions: audit.listSystemActionNames(),
+      limit: query.limit,
+      offset: query.offset,
+    };
   });
 
   // --- Platform Admin & Ops ---
@@ -1343,6 +1381,55 @@ export async function createApp(options: {
 
     config.requireStepUpForReveal = normalized.requireStepUpForReveal;
     config.requireTotpForSensitiveActions = normalized.requireTotpForSensitiveActions;
+    return normalized;
+  });
+
+  app.get('/api/admin/session-policy', async (req) => {
+    const ctx = requireAuth(req);
+    if (ctx.user.is_platform_admin !== 1) throw forbiddenError('仅平台管理员可查看登录会话时长策略');
+    return {
+      sessionIdleMinutes: Math.round(config.sessionIdleMs / 60_000),
+      sessionMaxHours: Math.max(1, Math.round(config.sessionMaxMs / 3_600_000)),
+      stepUpWindowMinutes: Math.max(1, Math.round(config.stepUpWindowMs / 60_000)),
+    };
+  });
+
+  app.put('/api/admin/session-policy', async (req, reply) => {
+    const ctx = requireAuth(req);
+    if (ctx.user.is_platform_admin !== 1) throw forbiddenError('仅平台管理员可修改登录会话时长策略');
+    identity.ensureRecentStepUp(ctx);
+    const body = parseBody(UpdateSessionPolicyRequestSchema, req.body);
+    const normalized: SessionPolicyDto = {
+      sessionIdleMinutes: body.sessionIdleMinutes,
+      sessionMaxHours: body.sessionMaxHours,
+      stepUpWindowMinutes: body.stepUpWindowMinutes,
+    };
+
+    const nextIdleMs = normalized.sessionIdleMinutes * 60_000;
+    const nextMaxMs = normalized.sessionMaxHours * 3_600_000;
+    const nextStepUpMs = normalized.stepUpWindowMinutes * 60_000;
+
+    appDb.transaction(() => {
+      appDb.setPlatformSetting('session_policy', normalized, ctx.user.id);
+      identity.applySessionPolicyToActiveSessions(nextMaxMs);
+      audit.record({
+        requestId: req.srRequestId,
+        actorUserId: ctx.user.id,
+        actorDisplayName: ctx.user.display_name,
+        action: '更新登录会话时长策略',
+        objectType: 'system',
+        objectLabel: `空闲超时=${normalized.sessionIdleMinutes === 0 ? '不限制' : `${normalized.sessionIdleMinutes}分钟`} · 最长有效=${normalized.sessionMaxHours}小时 · 二次验证=${normalized.stepUpWindowMinutes}分钟`,
+        result: 'success',
+      });
+    });
+
+    config.sessionIdleMs = nextIdleMs;
+    config.sessionMaxMs = nextMaxMs;
+    config.stepUpWindowMs = nextStepUpMs;
+    const rawToken = req.cookies[SESSION_COOKIE_NAME];
+    if (rawToken) {
+      setSessionCookie(reply, rawToken, config);
+    }
     return normalized;
   });
 

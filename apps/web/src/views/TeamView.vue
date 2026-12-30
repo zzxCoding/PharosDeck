@@ -14,6 +14,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { apiRequest } from '../api/client';
 import HuiBadge from '../components/HuiBadge.vue';
+import HuiPagination from '../components/HuiPagination.vue';
 import Icon from '../components/Icon.vue';
 import SlidingTabs from '../components/SlidingTabs.vue';
 import {
@@ -54,6 +55,8 @@ watch(
   { immediate: true },
 );
 const members = ref<TeamMemberDto[]>([]);
+const memberPage = ref(1);
+const memberPageSize = ref(15);
 const teamServices = ref<ServiceSummaryDto[]>([]);
 const credentials = ref<CredentialSummaryDto[]>([]);
 const grants = ref<GrantDto[]>([]);
@@ -274,6 +277,20 @@ const isSelectedSelf = computed(
 );
 
 const isSelectedManager = computed(() => isMemberManager(selectedMember.value));
+
+const pagedMembers = computed(() => {
+  const maxPage = Math.max(1, Math.ceil(filteredMembers.value.length / memberPageSize.value));
+  const safe = Math.min(memberPage.value, maxPage);
+  const start = (safe - 1) * memberPageSize.value;
+  return filteredMembers.value.slice(start, start + memberPageSize.value);
+});
+
+watch(
+  () => [appStore.activeTeamId, teamQ.value],
+  () => {
+    memberPage.value = 1;
+  },
+);
 
 const serviceById = computed(() => {
   const map = new Map<string, ServiceSummaryDto>();
@@ -677,7 +694,7 @@ async function completeHandover(h: HandoverChecklistDto) {
           <input v-model="teamQ" type="search" placeholder="搜索成员或角色" />
         </label>
         <button
-          v-for="m in filteredMembers"
+          v-for="m in pagedMembers"
           :key="m.membershipId"
           type="button"
           :class="{ chosen: m.membershipId === selectedMembershipId }"
@@ -707,6 +724,14 @@ async function completeHandover(h: HandoverChecklistDto) {
           <b>未找到匹配成员</b>
           <span>请修改或清空搜索关键词</span>
         </div>
+        <HuiPagination
+          v-if="filteredMembers.length > memberPageSize"
+          compact
+          :page="memberPage"
+          :page-size="memberPageSize"
+          :total="filteredMembers.length"
+          @update:page="memberPage = $event"
+        />
       </div>
 
       <div v-if="selectedMember" class="grant-body">

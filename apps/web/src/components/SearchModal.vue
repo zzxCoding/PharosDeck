@@ -12,6 +12,7 @@ import {
 import { computed, nextTick, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { apiRequest } from '../api/client';
+import { locale, toggleLocale } from '../i18n';
 import {
   appStore,
   canEditDirectory,
@@ -161,6 +162,7 @@ const searchResult = computed(() =>
     isAuditor: isAuditor.value,
     isPlatformAdmin: isPlatformAdmin.value,
     theme: appStore.theme,
+    locale: locale.value,
   }),
 );
 
@@ -507,6 +509,10 @@ function executeBuiltinCommand(id: BuiltinCommandId) {
     case 'toggle_theme':
       toggleTheme();
       showToast(appStore.theme === 'dark' ? '已切换至深色主题' : '已切换至浅色主题');
+      break;
+    case 'toggle_locale':
+      toggleLocale();
+      showToast(locale.value === 'en-US' ? '已切换至英文界面' : '已切换至简体中文');
       break;
   }
 }

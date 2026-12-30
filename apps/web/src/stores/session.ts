@@ -13,8 +13,9 @@ import {
   type TeamRole,
   type TeamSummary,
 } from '@service-router/contracts';
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { apiRequest, setCsrfToken } from '../api/client';
+import { locale, t, translateZhToEn } from '../i18n';
 
 export interface TeamDirectoryState {
   selectedGroup: string;
@@ -203,7 +204,7 @@ export function isStepUpFresh(): boolean {
 
 export function showToast(msg: string): void {
   if (toastTimer) window.clearTimeout(toastTimer);
-  appStore.toastMessage = msg;
+  appStore.toastMessage = t(msg);
   appStore.toastVisible = true;
   toastTimer = window.setTimeout(() => {
     appStore.toastVisible = false;
@@ -260,17 +261,31 @@ export function showWelcomeBanner(options: {
     window.clearTimeout(welcomeTimer);
     welcomeTimer = undefined;
   }
-  const name = options.displayName.trim() || '伙伴';
+  const name = options.displayName.trim() || (locale.value === 'en-US' ? 'Friend' : '伙伴');
   const durationMs = options.durationMs ?? 5600;
-  const greeting = getTimeGreeting();
-  const subtitle = options.teamName
-    ? options.roleLabel
-      ? `欢迎回到「${options.teamName}」· ${options.roleLabel}`
-      : `欢迎回到「${options.teamName}」`
-    : `欢迎回到 ${appStore.branding.systemName}`;
+  const isEn = locale.value === 'en-US';
+  const h = new Date().getHours();
+  const greeting = isEn
+    ? h < 12
+      ? 'Good morning'
+      : h < 18
+        ? 'Good afternoon'
+        : 'Good evening'
+    : getTimeGreeting();
+  const subtitle = isEn
+    ? options.teamName
+      ? options.roleLabel
+        ? `Welcome back to ${options.teamName} · ${translateZhToEn(options.roleLabel)}`
+        : `Welcome back to ${options.teamName}`
+      : `Welcome back to ${appStore.branding.systemName}`
+    : options.teamName
+      ? options.roleLabel
+        ? `欢迎回到「${options.teamName}」· ${options.roleLabel}`
+        : `欢迎回到「${options.teamName}」`
+      : `欢迎回到 ${appStore.branding.systemName}`;
 
   appStore.welcomeBanner.seq += 1;
-  appStore.welcomeBanner.title = `${greeting}，${name}`;
+  appStore.welcomeBanner.title = isEn ? `${greeting}, ${name}` : `${greeting}，${name}`;
   appStore.welcomeBanner.subtitle = subtitle;
   appStore.welcomeBanner.avatarText = name[0] ?? '欢';
   appStore.welcomeBanner.avatarColor = options.avatarColor || '#7b61ff';
@@ -312,9 +327,8 @@ export function applyBranding(branding: BrandingDto): void {
   };
   appStore.branding = normalized;
   if (typeof document !== 'undefined') {
-    document.title = normalized.systemSubtitle
-      ? `${normalized.systemName} · ${normalized.systemSubtitle}`
-      : normalized.systemName;
+    const sub = normalized.systemSubtitle ? t(normalized.systemSubtitle) : '';
+    document.title = sub ? `${normalized.systemName} · ${sub}` : normalized.systemName;
   }
   try {
     window.localStorage.setItem('sr_branding', JSON.stringify(normalized));
@@ -322,6 +336,13 @@ export function applyBranding(branding: BrandingDto): void {
     // ignore
   }
 }
+
+watch(locale, () => {
+  if (typeof document !== 'undefined') {
+    const sub = appStore.branding.systemSubtitle ? t(appStore.branding.systemSubtitle) : '';
+    document.title = sub ? `${appStore.branding.systemName} · ${sub}` : appStore.branding.systemName;
+  }
+});
 
 export function applyTheme(theme: 'light' | 'dark'): void {
   appStore.theme = theme;

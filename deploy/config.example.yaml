@@ -43,10 +43,11 @@ legacyHttpHosts:
   - "172.16.0.0/12"
   - "192.168.0.0/16"
 
-# 会话与强验证策略
-sessionIdleMinutes: 30
-sessionMaxHours: 8
-stepUpWindowMinutes: 5
+# 会话与强验证策略（亦可在网页端「系统管理 → 系统设置」实时调整）
+# sessionIdleMinutes 设为 0 表示不因空闲自动注销（仅受 sessionMaxHours 最长有效期约束）
+sessionIdleMinutes: 480
+sessionMaxHours: 168
+stepUpWindowMinutes: 15
 revealAutoHideSeconds: 15
 
 # 自动在线加密备份间隔（小时）；设为 24 表示每 24 小时执行一次，0 表示仅手动/外部 cron 触发

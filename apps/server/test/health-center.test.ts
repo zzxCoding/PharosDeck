@@ -1252,3 +1252,185 @@ test('二轮复验回归：入口与联查环境漂移拦截、按桶幂等聚�
   assert.equal(warmSnap2.json().healthByEntry[entryAId].lastCheckedAt, probeTs);
   assert.equal(warmSnap2.json().healthByEntry[entryAId].phase, 'healthy');
 });
+
+test('可配置登录会话超时策略（含 0 禁用空闲注销、即时生效与持久化）与审计/故障真分页', async (t) => {
+  const env = await setupEnv(t);
+  const {
+    app,
+    appDb,
+    teamId,
+    svcAId,
+    entryAId,
+    svcBId,
+    entryBId,
+    adminCookie,
+    adminCsrf,
+    memberCookie,
+  } = env;
+
+  // 1. 默认会话策略应为 480 分钟空闲 / 168 小时最长 / 15 分钟二次验证窗口
+  const initPolicy = await app.inject({
+    method: 'GET',
+    url: '/api/admin/session-policy',
+    headers: { cookie: adminCookie },
+  });
+  assert.equal(initPolicy.statusCode, 200, initPolicy.body);
+  assert.deepEqual(initPolicy.json(), {
+    sessionIdleMinutes: 480,
+    sessionMaxHours: 168,
+    stepUpWindowMinutes: 15,
+  });
+
+  // 2. 非法数值校验（空闲 3 分钟既非 0 也低于 5 分钟，应拒绝）
+  const badPolicy = await app.inject({
+    method: 'PUT',
+    url: '/api/admin/session-policy',
+    headers: { cookie: adminCookie, 'x-csrf-token': adminCsrf },
+    payload: {
+      sessionIdleMinutes: 3,
+      sessionMaxHours: 168,
+      stepUpWindowMinutes: 15,
+    },
+  });
+  assert.equal(badPolicy.statusCode, 400);
+
+  // 3. 修改会话策略设为不因空闲自动注销（sessionIdleMinutes = 0）+ 最长 30 天（720 小时）
+  const updateNoIdle = await app.inject({
+    method: 'PUT',
+    url: '/api/admin/session-policy',
+    headers: { cookie: adminCookie, 'x-csrf-token': adminCsrf },
+    payload: {
+      sessionIdleMinutes: 0,
+      sessionMaxHours: 720,
+      stepUpWindowMinutes: 30,
+    },
+  });
+  assert.equal(updateNoIdle.statusCode, 200, updateNoIdle.body);
+  assert.equal(updateNoIdle.json().sessionIdleMinutes, 0);
+  assert.equal(updateNoIdle.json().sessionMaxHours, 720);
+
+  // 将 member 的 last_seen_at 拨回 20 小时前：空闲不限时会话仍应保持有效
+  const twentyHoursAgo = Date.now() - 20 * 3_600_000;
+  appDb.db
+    .prepare('UPDATE sessions SET last_seen_at = ? WHERE revoked_at IS NULL')
+    .run(twentyHoursAgo);
+  const stillValid = await app.inject({
+    method: 'GET',
+    url: '/api/session',
+    headers: { cookie: memberCookie },
+  });
+  assert.equal(stillValid.statusCode, 200);
+  assert.equal(stillValid.json().authenticated, true, 'sessionIdleMinutes=0 时长时间空闲不应自动注销');
+
+  // 切回 10 分钟空闲超时并把 last_seen_at 拨回 20 分钟前：应立即触发空闲注销
+  const updateShortIdle = await app.inject({
+    method: 'PUT',
+    url: '/api/admin/session-policy',
+    headers: { cookie: adminCookie, 'x-csrf-token': adminCsrf },
+    payload: {
+      sessionIdleMinutes: 10,
+      sessionMaxHours: 24,
+      stepUpWindowMinutes: 10,
+    },
+  });
+  assert.equal(updateShortIdle.statusCode, 200, updateShortIdle.body);
+  const twentyMinAgo = Date.now() - 20 * 60_000;
+  const memberUserId = stillValid.json().user.id as string;
+  appDb.db
+    .prepare('UPDATE sessions SET last_seen_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+    .run(twentyMinAgo, memberUserId);
+  const idleExpired = await app.inject({
+    method: 'GET',
+    url: '/api/session',
+    headers: { cookie: memberCookie },
+  });
+  assert.equal(idleExpired.statusCode, 200);
+  assert.equal(idleExpired.json().authenticated, false, '超过配置的 10 分钟空闲上限应自动注销');
+
+  // 4. 服务端审计与故障真分页：验证 limit/offset/total 无重叠且尊重权限过滤
+  const baseTs = Date.now() - 50_000;
+  for (let i = 0; i < 5; i++) {
+    appDb.db
+      .prepare(
+        `INSERT INTO health_incidents (
+           id, team_id, service_id, service_env_id, entry_id, service_name_snapshot,
+           env_name_snapshot, is_production_snapshot, entry_label_snapshot, entry_url_snapshot,
+           status, trigger_state, last_error, failure_count, started_at, last_failed_at,
+           resolved_at, duration_ms, resolution_summary, created_at, updated_at
+         ) VALUES (?, ?, ?, 'se_pg', ?, '订单中心', '生产', 1, '主入口', 'https://orders.intra.example/',
+                   'resolved', 'timeout', 'timeout', 3, ?, ?, ?, 1000, '', ?, ?)`,
+      )
+      .run(
+        generateId('inc'),
+        teamId,
+        svcAId,
+        entryAId,
+        baseTs + i * 1000,
+        baseTs + i * 1000,
+        baseTs + i * 1000 + 500,
+        baseTs + i * 1000,
+        baseTs + i * 1000 + 500,
+      );
+  }
+  // 额外插入 2 条 svcB 的故障，管理员可见共 7 条
+  for (let i = 0; i < 2; i++) {
+    appDb.db
+      .prepare(
+        `INSERT INTO health_incidents (
+           id, team_id, service_id, service_env_id, entry_id, service_name_snapshot,
+           env_name_snapshot, is_production_snapshot, entry_label_snapshot, entry_url_snapshot,
+           status, trigger_state, last_error, failure_count, started_at, last_failed_at,
+           resolved_at, duration_ms, resolution_summary, created_at, updated_at
+         ) VALUES (?, ?, ?, 'se_pg2', ?, '清结算引擎', '生产', 1, '控制台', 'https://clearing.intra.example/',
+                   'resolved', 'timeout', 'timeout', 3, ?, ?, ?, 1000, '', ?, ?)`,
+      )
+      .run(
+        generateId('inc'),
+        teamId,
+        svcBId,
+        entryBId,
+        baseTs + 10_000 + i * 1000,
+        baseTs + 10_000 + i * 1000,
+        baseTs + 10_000 + i * 1000 + 500,
+        baseTs + 10_000 + i * 1000,
+        baseTs + 10_000 + i * 1000 + 500,
+      );
+  }
+
+  const incP1 = await app.inject({
+    method: 'GET',
+    url: `/api/teams/${teamId}/incidents?limit=3&offset=0`,
+    headers: { cookie: adminCookie },
+  });
+  const incP2 = await app.inject({
+    method: 'GET',
+    url: `/api/teams/${teamId}/incidents?limit=3&offset=3`,
+    headers: { cookie: adminCookie },
+  });
+  assert.equal(incP1.statusCode, 200);
+  assert.equal(incP1.json().total, 7);
+  assert.equal(incP1.json().incidents.length, 3);
+  assert.equal(incP2.json().total, 7);
+  assert.equal(incP2.json().incidents.length, 3);
+  const p1Ids = new Set((incP1.json().incidents as Array<{ id: string }>).map((x) => x.id));
+  for (const row of incP2.json().incidents as Array<{ id: string }>) {
+    assert.equal(p1Ids.has(row.id), false, '故障分页第 1 页与第 2 页不得出现重复记录');
+  }
+
+  // 系统审计分页校验
+  const sysAudP1 = await app.inject({
+    method: 'GET',
+    url: '/api/admin/audit?limit=1&offset=0',
+    headers: { cookie: adminCookie },
+  });
+  const sysAudP2 = await app.inject({
+    method: 'GET',
+    url: '/api/admin/audit?limit=1&offset=1',
+    headers: { cookie: adminCookie },
+  });
+  assert.equal(sysAudP1.statusCode, 200);
+  assert.ok(sysAudP1.json().total >= 2, '系统审计总数应包含会话策略变更等事件');
+  assert.equal(sysAudP1.json().events.length, 1);
+  assert.equal(sysAudP2.json().events.length, 1);
+  assert.notEqual(sysAudP1.json().events[0].id, sysAudP2.json().events[0].id);
+});

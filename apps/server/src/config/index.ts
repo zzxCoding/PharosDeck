@@ -229,11 +229,27 @@ export function loadConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     requireStepUpForReveal,
     requireTotpForSensitiveActions,
     sessionIdleMs:
-      overrides.sessionIdleMs ?? (fileCfg.sessionIdleMinutes ?? 30) * 60 * 1000,
+      overrides.sessionIdleMs ??
+      (process.env.SR_SESSION_IDLE_MINUTES !== undefined
+        ? Math.max(0, Number(process.env.SR_SESSION_IDLE_MINUTES))
+        : (fileCfg.sessionIdleMinutes ?? 480)) *
+        60 *
+        1000,
     sessionMaxMs:
-      overrides.sessionMaxMs ?? (fileCfg.sessionMaxHours ?? 8) * 60 * 60 * 1000,
+      overrides.sessionMaxMs ??
+      (process.env.SR_SESSION_MAX_HOURS !== undefined
+        ? Math.max(1, Number(process.env.SR_SESSION_MAX_HOURS))
+        : (fileCfg.sessionMaxHours ?? 168)) *
+        60 *
+        60 *
+        1000,
     stepUpWindowMs:
-      overrides.stepUpWindowMs ?? (fileCfg.stepUpWindowMinutes ?? 5) * 60 * 1000,
+      overrides.stepUpWindowMs ??
+      (process.env.SR_STEP_UP_WINDOW_MINUTES !== undefined
+        ? Math.max(1, Number(process.env.SR_STEP_UP_WINDOW_MINUTES))
+        : (fileCfg.stepUpWindowMinutes ?? 15)) *
+        60 *
+        1000,
     revealAutoHideSeconds:
       overrides.revealAutoHideSeconds ?? fileCfg.revealAutoHideSeconds ?? 15,
     cookieSecure:

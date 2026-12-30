@@ -2001,7 +2001,7 @@ export class HealthService {
   listIncidents(
     ctx: AuthContext,
     teamId: string,
-    filter?: { status?: 'active' | IncidentStatus; serviceId?: string; limit?: number },
+    filter?: { status?: 'active' | IncidentStatus; serviceId?: string; limit?: number; offset?: number },
   ): HealthIncidentDto[] {
     const scope = this.getScope(ctx, teamId);
     if (!scope.unrestricted && scope.allowedServiceIds.size === 0) {
@@ -2009,6 +2009,7 @@ export class HealthService {
     }
     const now = Date.now();
     const limit = Math.min(200, Math.max(1, filter?.limit ?? 80));
+    const offset = Math.max(0, Math.floor(filter?.offset ?? 0));
 
     const where = ['hi.team_id = ?'];
     const args: Array<string | number> = [teamId];
@@ -2039,11 +2040,45 @@ export class HealthService {
          WHERE ${where.join(' AND ')}
          ORDER BY CASE WHEN hi.status = 'open' THEN 0 WHEN hi.status = 'acknowledged' THEN 1 ELSE 2 END,
                   hi.started_at DESC
-         LIMIT ?`,
+         LIMIT ? OFFSET ?`,
       )
-      .all(...args, limit) as unknown as IncidentRow[];
+      .all(...args, limit, offset) as unknown as IncidentRow[];
 
     return rows.map((r) => this.mapIncidentRow(r, now));
+  }
+
+  countIncidents(
+    ctx: AuthContext,
+    teamId: string,
+    filter?: { status?: 'active' | IncidentStatus; serviceId?: string },
+  ): number {
+    const scope = this.getScope(ctx, teamId);
+    if (!scope.unrestricted && scope.allowedServiceIds.size === 0) {
+      return 0;
+    }
+    const where = ['hi.team_id = ?'];
+    const args: Array<string | number> = [teamId];
+
+    if (!scope.unrestricted) {
+      where.push(
+        'hi.service_id IN (SELECT service_id FROM member_service_access WHERE membership_id = ? AND team_id = ?)',
+      );
+      args.push(scope.membershipId, teamId);
+    }
+    if (filter?.status === 'active') {
+      where.push("hi.status IN ('open', 'acknowledged')");
+    } else if (filter?.status) {
+      where.push('hi.status = ?');
+      args.push(filter.status);
+    }
+    if (filter?.serviceId) {
+      where.push('hi.service_id = ?');
+      args.push(filter.serviceId);
+    }
+    const row = this.appDb.db
+      .prepare(`SELECT COUNT(*) AS cnt FROM health_incidents hi WHERE ${where.join(' AND ')}`)
+      .get(...args) as { cnt: number };
+    return row.cnt;
   }
 
   getIncidentDetail(ctx: AuthContext, teamId: string, incidentId: string): HealthIncidentDto {

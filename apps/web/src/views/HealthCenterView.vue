@@ -13,6 +13,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { apiRequest } from '../api/client';
 import HuiBadge from '../components/HuiBadge.vue';
+import HuiPagination from '../components/HuiPagination.vue';
 import HuiSwitch from '../components/HuiSwitch.vue';
 import Icon from '../components/Icon.vue';
 import SlidingTabs from '../components/SlidingTabs.vue';
@@ -38,9 +39,15 @@ const incidentFilter = ref<'active' | 'all' | 'resolved'>('active');
 const loading = ref(false);
 const overview = ref<TeamHealthOverviewDto | null>(null);
 const incidents = ref<HealthIncidentDto[]>([]);
+const incidentTotal = ref(0);
+const incidentPage = ref(1);
+const incidentPageSize = ref(15);
 const maintenances = ref<MaintenanceWindowDto[]>([]);
+const maintPage = ref(1);
+const maintPageSize = ref(10);
 const services = ref<ServiceSummaryDto[]>([]);
 let loadSeq = 0;
+let incLoadSeq = 0;
 
 // 故障详情抽屉
 const activeIncident = ref<HealthIncidentDto | null>(null);
@@ -109,19 +116,18 @@ const mainTabs = computed(() => [
   },
 ]);
 
-const filteredIncidents = computed(() => {
-  if (incidentFilter.value === 'active') {
-    return incidents.value.filter((i) => i.status === 'open' || i.status === 'acknowledged');
-  }
-  if (incidentFilter.value === 'resolved') {
-    return incidents.value.filter((i) => i.status === 'resolved');
-  }
-  return incidents.value;
-});
-
-const activeIncidentCount = computed(
-  () => incidents.value.filter((i) => i.status === 'open' || i.status === 'acknowledged').length,
+const activeIncidentCount = computed(() =>
+  overview.value
+    ? overview.value.openIncidents + overview.value.acknowledgedIncidents
+    : incidents.value.filter((i) => i.status === 'open' || i.status === 'acknowledged').length,
 );
+
+const pagedMaintenances = computed(() => {
+  const maxPage = Math.max(1, Math.ceil(maintenances.value.length / maintPageSize.value));
+  const safe = Math.min(maintPage.value, maxPage);
+  const start = (safe - 1) * maintPageSize.value;
+  return maintenances.value.slice(start, start + maintPageSize.value);
+});
 
 const canResolveActive = computed(() => {
   const inc = activeIncident.value;
@@ -148,22 +154,40 @@ function toDatetimeLocalValue(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+async function loadIncidents() {
+  const tid = appStore.activeTeamId;
+  if (!tid) return;
+  const seq = ++incLoadSeq;
+  const params = new URLSearchParams({
+    limit: String(incidentPageSize.value),
+    offset: String((incidentPage.value - 1) * incidentPageSize.value),
+  });
+  if (incidentFilter.value !== 'all') {
+    params.set('status', incidentFilter.value);
+  }
+  const incRes = await apiRequest<{ incidents: HealthIncidentDto[]; total?: number }>(
+    `/api/teams/${tid}/incidents?${params.toString()}`,
+  );
+  if (seq !== incLoadSeq || appStore.activeTeamId !== tid) return;
+  incidents.value = incRes.incidents;
+  incidentTotal.value = incRes.total ?? incRes.incidents.length;
+}
+
 async function loadAll(silent = false) {
   const tid = appStore.activeTeamId;
   if (!tid) return;
   const seq = ++loadSeq;
   if (!silent) loading.value = true;
   try {
-    const [ov, incRes, mwRes, svcRes, monSnap] = await Promise.all([
+    const [ov, , mwRes, svcRes, monSnap] = await Promise.all([
       apiRequest<TeamHealthOverviewDto>(`/api/teams/${tid}/health/overview`),
-      apiRequest<{ incidents: HealthIncidentDto[] }>(`/api/teams/${tid}/incidents?limit=120`),
+      loadIncidents(),
       apiRequest<{ maintenances: MaintenanceWindowDto[] }>(`/api/teams/${tid}/maintenances`),
       apiRequest<{ services: ServiceSummaryDto[] }>(`/api/teams/${tid}/services`),
       apiRequest<MonitorSnapshot>(`/api/teams/${tid}/monitor`),
     ]);
     if (seq !== loadSeq || appStore.activeTeamId !== tid) return;
     overview.value = ov;
-    incidents.value = incRes.incidents;
     maintenances.value = mwRes.maintenances;
     services.value = svcRes.services;
     policyDraft.value = { ...DEFAULT_MONITOR_POLICY, ...monSnap.policy };
@@ -491,10 +515,21 @@ watch(
   () => appStore.activeTeamId,
   (tid) => {
     activeIncident.value = null;
+    incidentPage.value = 1;
+    maintPage.value = 1;
     if (tid) void loadAll(false);
   },
   { immediate: true },
 );
+
+watch(incidentFilter, () => {
+  incidentPage.value = 1;
+  void loadIncidents();
+});
+
+watch([incidentPage, incidentPageSize], () => {
+  void loadIncidents();
+});
 
 watch(
   () => route.query.tab,
@@ -631,7 +666,7 @@ watch(
           :class="{ 'is-active': incidentFilter === 'all' }"
           @click="incidentFilter = 'all'"
         >
-          全部 <small>{{ incidents.length }}</small>
+          全部 <small v-if="incidentFilter === 'all'">{{ incidentTotal }}</small>
         </button>
         <button
           type="button"
@@ -647,7 +682,7 @@ watch(
     <!-- Tab 1: 故障中心 -->
     <section v-if="activeTab === 'incidents'" class="sheet block">
       <div v-if="loading && !incidents.length" class="empty">加载故障记录中…</div>
-      <div v-else-if="!filteredIncidents.length" class="empty">
+      <div v-else-if="!incidents.length" class="empty">
         <Icon name="CircleCheck" :size="30" style="color: var(--hui-success)" />
         <b>{{ incidentFilter === 'active' ? '当前没有进行中的故障' : '暂无符合条件的故障记录' }}</b>
         <span>
@@ -657,7 +692,7 @@ watch(
 
       <div v-else class="incident-list">
         <div
-          v-for="inc in filteredIncidents"
+          v-for="inc in incidents"
           :key="inc.id"
           class="incident-row"
           :class="`is-${inc.status}`"
@@ -708,6 +743,16 @@ watch(
           </div>
         </div>
       </div>
+      <HuiPagination
+        v-if="incidentTotal > 0"
+        style="margin-top: 10px"
+        :page="incidentPage"
+        :page-size="incidentPageSize"
+        :total="incidentTotal"
+        :page-size-options="[15, 30, 50]"
+        @update:page="incidentPage = $event"
+        @update:page-size="incidentPageSize = $event"
+      />
     </section>
 
     <!-- Tab 2: 计划维护窗口 -->
@@ -729,7 +774,7 @@ watch(
       </div>
 
       <div v-else class="maint-list">
-        <div v-for="mw in maintenances" :key="mw.id" class="maint-row" :class="`is-${mw.status}`">
+        <div v-for="mw in pagedMaintenances" :key="mw.id" class="maint-row" :class="`is-${mw.status}`">
           <div style="flex: 1; min-width: 0">
             <div class="row" style="gap: 8px; flex-wrap: wrap; margin-bottom: 4px">
               <HuiBadge
@@ -784,6 +829,16 @@ watch(
           </div>
         </div>
       </div>
+      <HuiPagination
+        v-if="maintenances.length > maintPageSize"
+        style="margin-top: 10px"
+        :page="maintPage"
+        :page-size="maintPageSize"
+        :total="maintenances.length"
+        :page-size-options="[10, 20, 50]"
+        @update:page="maintPage = $event"
+        @update:page-size="maintPageSize = $event"
+      />
     </section>
 
     <!-- Tab 3: 告警规则与内网 Webhook 通知 -->

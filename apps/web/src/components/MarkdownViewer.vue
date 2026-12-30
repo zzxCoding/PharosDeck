@@ -37,6 +37,7 @@ async function handleProseClick(ev: MouseEvent) {
 <template>
   <div
     class="md-prose"
+    data-no-i18n
     @click="handleProseClick"
     v-html="renderedHtml"
   />

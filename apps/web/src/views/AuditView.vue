@@ -3,14 +3,19 @@ import type { AuditEventDto } from '@service-router/contracts';
 import { computed, ref, watch } from 'vue';
 import { apiRequest } from '../api/client';
 import HuiBadge from '../components/HuiBadge.vue';
+import HuiPagination from '../components/HuiPagination.vue';
 import HuiSelect from '../components/HuiSelect.vue';
 import Icon from '../components/Icon.vue';
 import { appStore, formatDate } from '../stores/session';
 
 const events = ref<AuditEventDto[]>([]);
+const total = ref(0);
+const availableActions = ref<string[]>([]);
 const scope = ref<'team' | 'self'>('self');
 const actionFilter = ref('');
 const resultFilter = ref('');
+const page = ref(1);
+const pageSize = ref(25);
 const loading = ref(false);
 let auditLoadSeq = 0;
 
@@ -20,13 +25,25 @@ async function loadAudit() {
   const seq = ++auditLoadSeq;
   loading.value = true;
   try {
-    const params = new URLSearchParams({ limit: '150' });
+    const offset = (page.value - 1) * pageSize.value;
+    const params = new URLSearchParams({
+      limit: String(pageSize.value),
+      offset: String(offset),
+    });
+    if (actionFilter.value) params.set('action', actionFilter.value);
     if (resultFilter.value) params.set('result', resultFilter.value);
-    const res = await apiRequest<{ events: AuditEventDto[]; scope: 'team' | 'self' }>(
-      `/api/teams/${tid}/audit?${params.toString()}`,
-    );
+    const res = await apiRequest<{
+      events: AuditEventDto[];
+      total: number;
+      actions?: string[];
+      scope: 'team' | 'self';
+    }>(`/api/teams/${tid}/audit?${params.toString()}`);
     if (seq !== auditLoadSeq || appStore.activeTeamId !== tid) return;
     events.value = res.events;
+    total.value = res.total ?? res.events.length;
+    if (Array.isArray(res.actions)) {
+      availableActions.value = res.actions;
+    }
     scope.value = res.scope;
   } finally {
     if (seq === auditLoadSeq) loading.value = false;
@@ -37,22 +54,30 @@ watch(
   () => appStore.activeTeamId,
   () => {
     actionFilter.value = '';
+    resultFilter.value = '';
+    page.value = 1;
     events.value = [];
+    total.value = 0;
+    availableActions.value = [];
   },
 );
 
 watch(
-  () => [appStore.activeTeamId, resultFilter.value],
+  () => [actionFilter.value, resultFilter.value],
+  () => {
+    page.value = 1;
+  },
+);
+
+watch(
+  () => [appStore.activeTeamId, actionFilter.value, resultFilter.value, page.value, pageSize.value],
   () => void loadAudit(),
   { immediate: true },
 );
 
 const actionOptions = computed(() => [
   { value: '', label: '全部动作' },
-  ...Array.from(new Set(events.value.map((e) => e.action))).map((act) => ({
-    value: act,
-    label: act,
-  })),
+  ...availableActions.value.map((act) => ({ value: act, label: act })),
 ]);
 
 const resultOptions = [
@@ -61,10 +86,6 @@ const resultOptions = [
   { value: 'denied', label: '拒绝' },
   { value: 'error', label: '失败' },
 ];
-
-const filteredEvents = computed(() =>
-  events.value.filter((e) => !actionFilter.value || e.action === actionFilter.value),
-);
 </script>
 
 <template>
@@ -84,14 +105,14 @@ const filteredEvents = computed(() =>
         <HuiSelect v-model="actionFilter" :options="actionOptions" highlight-filtered />
         <HuiSelect v-model="resultFilter" :options="resultOptions" highlight-filtered />
         <button type="button" class="btn" :disabled="loading" @click="loadAudit">
-          <Icon name="RotateCw" :size="14" />刷新
+          <Icon name="RotateCw" :class="{ 'is-refreshing': loading }" :size="14" />刷新
         </button>
       </div>
     </div>
 
     <section class="sheet scroller">
       <div v-if="loading && !events.length" class="empty">加载审计记录中…</div>
-      <div v-else-if="!filteredEvents.length" class="empty">
+      <div v-else-if="!events.length" class="empty">
         <Icon name="ScrollText" :size="30" />
         <b>暂无审计事件</b>
       </div>
@@ -107,7 +128,7 @@ const filteredEvents = computed(() =>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="ev in filteredEvents" :key="ev.id">
+          <tr v-for="ev in events" :key="ev.id">
             <td>{{ formatDate(ev.createdAt, true) }}</td>
             <td>
               <span class="person">
@@ -133,7 +154,14 @@ const filteredEvents = computed(() =>
           </tr>
         </tbody>
       </table>
-      <div class="table-end">共 {{ filteredEvents.length }} 条脱敏审计记录</div>
+      <HuiPagination
+        :page="page"
+        :page-size="pageSize"
+        :total="total"
+        :page-size-options="[20, 25, 50, 100]"
+        @update:page="page = $event"
+        @update:page-size="pageSize = $event"
+      />
     </section>
   </div>
 </template>

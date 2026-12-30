@@ -10,6 +10,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { apiRequest } from '../api/client';
 import EntryCheck from '../components/EntryCheck.vue';
 import HuiBadge from '../components/HuiBadge.vue';
+import HuiPagination from '../components/HuiPagination.vue';
 import HuiSelect from '../components/HuiSelect.vue';
 import Icon from '../components/Icon.vue';
 import MarkdownEditor from '../components/MarkdownEditor.vue';
@@ -294,6 +295,36 @@ const displayEntries = computed(() => {
 const checkTargets = computed(() => onlyAbnormal.value && !displayEntries.value.length
   ? candidates.value : displayEntries.value);
 const uncheckedCount = computed(() => candidates.value.filter(e => statusFor(e).state === 'idle').length);
+
+// 目录分页（卡片 / 清单 / 分栏统一支持，切换筛选或团队自动回到第 1 页）
+const currentPage = ref(1);
+const pageSize = ref(24);
+const pagedEntries = computed(() => {
+  const totalPages = Math.max(1, Math.ceil(displayEntries.value.length / pageSize.value));
+  const safe = Math.min(currentPage.value, totalPages);
+  const start = (safe - 1) * pageSize.value;
+  return displayEntries.value.slice(start, start + pageSize.value);
+});
+
+watch(
+  () => [appStore.activeTeamId, scope.value, selectedGroup.value, selectedEnvId.value, onlyAbnormal.value],
+  () => {
+    currentPage.value = 1;
+  },
+);
+
+watch(
+  () => displayEntries.value.length,
+  (len) => {
+    const maxPage = Math.max(1, Math.ceil(len / pageSize.value));
+    if (currentPage.value > maxPage) currentPage.value = maxPage;
+  },
+);
+
+function handleDirPageChange(next: number) {
+  currentPage.value = next;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
 const canDragServices = computed(
   () => scope.value === 'home' && !onlyAbnormal.value && displayEntries.value.length > 1,
@@ -866,17 +897,16 @@ onBeforeUnmount(() => {
     <!-- Mode A / B / C with silky view-mode transition -->
     <Transition v-else name="hui-view" mode="out-in">
       <!-- Mode A: Compact, High-Density Service Cards -->
-      <TransitionGroup
-        v-if="viewMode === 'A'"
-        key="view-cards"
-        name="directory-card"
-        tag="div"
-        class="sops-grid"
-      >
-        <article
-          v-for="e in displayEntries"
-          :key="e.id"
-          class="sop-card"
+      <div v-if="viewMode === 'A'" key="view-cards">
+        <TransitionGroup
+          name="directory-card"
+          tag="div"
+          class="sops-grid"
+        >
+          <article
+            v-for="e in pagedEntries"
+            :key="e.id"
+            class="sop-card"
           :class="{
             'is-draggable': canDragServices,
             'is-dragging': draggingServiceId === e.serviceId,
@@ -1033,7 +1063,18 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </article>
-      </TransitionGroup>
+        </TransitionGroup>
+        <HuiPagination
+          v-if="displayEntries.length > pageSize"
+          class="hui-pagination-standalone"
+          :page="currentPage"
+          :page-size="pageSize"
+          :total="displayEntries.length"
+          :page-size-options="[12, 24, 48, 96]"
+          @update:page="handleDirPageChange"
+          @update:page-size="pageSize = $event"
+        />
+      </div>
 
       <!-- Mode B: Harness Table List -->
       <div v-else-if="viewMode === 'B'" key="view-list" class="sheet scroller">
@@ -1051,7 +1092,7 @@ onBeforeUnmount(() => {
         </thead>
         <tbody>
           <tr
-            v-for="e in displayEntries"
+            v-for="e in pagedEntries"
             :key="e.id"
             :class="{
               'is-dragging': draggingServiceId === e.serviceId,
@@ -1138,14 +1179,21 @@ onBeforeUnmount(() => {
           </tr>
         </tbody>
       </table>
-      <div class="table-end">共 {{ displayEntries.length }} 条匹配服务入口</div>
+      <HuiPagination
+        :page="currentPage"
+        :page-size="pageSize"
+        :total="displayEntries.length"
+        :page-size-options="[12, 24, 48, 96]"
+        @update:page="handleDirPageChange"
+        @update:page-size="pageSize = $event"
+      />
     </div>
 
     <!-- Mode C: Split Pane -->
     <div v-else-if="splitCurrentEntry" key="view-split" class="split sheet">
       <div class="rail">
         <button
-          v-for="e in displayEntries"
+          v-for="e in pagedEntries"
           :key="e.id"
           type="button"
           :class="{
@@ -1177,6 +1225,14 @@ onBeforeUnmount(() => {
           </span>
           <Icon name="ChevronRight" :size="15" />
         </button>
+        <HuiPagination
+          v-if="displayEntries.length > pageSize"
+          compact
+          :page="currentPage"
+          :page-size="pageSize"
+          :total="displayEntries.length"
+          @update:page="currentPage = $event"
+        />
       </div>
       <div class="preview">
         <div class="row" style="margin-bottom: 10px; flex-wrap: wrap">

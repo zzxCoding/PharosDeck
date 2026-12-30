@@ -620,7 +620,10 @@ export class IdentityService {
       .get(sessionId) as SessionRecord | undefined;
 
     if (!session || session.revoked_at !== null) return null;
-    if (session.expires_at <= now || session.last_seen_at + this.config.sessionIdleMs <= now) {
+    const idleExpired =
+      this.config.sessionIdleMs > 0 &&
+      session.last_seen_at + this.config.sessionIdleMs <= now;
+    if (session.expires_at <= now || idleExpired) {
       try {
         this.appDb.db
           .prepare('UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')
@@ -650,6 +653,13 @@ export class IdentityService {
     const teams = this.getUserTeams(user.id);
     const totpRequired = this.computeTotpRequired(user, teams);
     return { user, session, teams, totpRequired };
+  }
+
+  // 管理员调整最长会话时长后立即同步所有活跃会话的绝对到期时间，无需强迫重新登录
+  applySessionPolicyToActiveSessions(newSessionMaxMs: number): void {
+    this.appDb.db
+      .prepare('UPDATE sessions SET expires_at = created_at + ? WHERE revoked_at IS NULL')
+      .run(newSessionMaxMs);
   }
 
   // 等待密码散列期间账号可能已经被重置或移除，写入前必须在同一事务内重新检查会话。

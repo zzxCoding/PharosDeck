@@ -14,6 +14,7 @@ import {
   type PasswordPolicy,
   type PlatformUserDto,
   type SecurityPolicyDto,
+  type SessionPolicyDto,
   type SystemStatusDto,
   type UrlPolicyDto,
 } from '@service-router/contracts';
@@ -22,6 +23,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { apiRequest } from '../api/client';
 import AccountActionModal from '../components/AccountActionModal.vue';
 import HuiBadge from '../components/HuiBadge.vue';
+import HuiPagination from '../components/HuiPagination.vue';
 import HuiSwitch from '../components/HuiSwitch.vue';
 import Icon from '../components/Icon.vue';
 import SlidingTabs from '../components/SlidingTabs.vue';
@@ -47,6 +49,16 @@ const tab = ref<AdminTab>('users');
 const users = ref<PlatformUserDto[]>([]);
 const userSearch = ref('');
 const userStatusFilter = ref<'all' | 'active' | 'pending_activation' | 'frozen'>('all');
+const userPage = ref(1);
+const userPageSize = ref(15);
+const teamPage = ref(1);
+const teamPageSize = ref(15);
+const backupPage = ref(1);
+const backupPageSize = ref(10);
+const sysAuditPage = ref(1);
+const sysAuditPageSize = ref(25);
+const sysAuditTotal = ref(0);
+let sysAuditSeq = 0;
 const accountAction = ref<{ user: PlatformUserDto; action: 'password' | 'remove' } | null>(null);
 const passwordMinimum = ref<number>(MIN_PASSWORD_LENGTH);
 const passwordDraft = ref<number>(MIN_PASSWORD_LENGTH);
@@ -408,6 +420,86 @@ const securityPolicyForm = ref<SecurityPolicyDto>({
 });
 const securityPolicySaving = ref(false);
 
+// Login session timeout policy state
+const savedSessionPolicy = ref<SessionPolicyDto>({
+  sessionIdleMinutes: 480,
+  sessionMaxHours: 168,
+  stepUpWindowMinutes: 15,
+});
+const sessionPolicyForm = ref<SessionPolicyDto>({
+  sessionIdleMinutes: 480,
+  sessionMaxHours: 168,
+  stepUpWindowMinutes: 15,
+});
+const sessionPolicySaving = ref(false);
+
+function hydrateSessionPolicyDraft(p: SessionPolicyDto) {
+  savedSessionPolicy.value = { ...p };
+  sessionPolicyForm.value = { ...p };
+}
+
+function applySessionPreset(preset: 'strict' | 'workday' | 'intranet') {
+  if (preset === 'strict') {
+    sessionPolicyForm.value = {
+      sessionIdleMinutes: 30,
+      sessionMaxHours: 8,
+      stepUpWindowMinutes: 5,
+    };
+  } else if (preset === 'workday') {
+    sessionPolicyForm.value = {
+      sessionIdleMinutes: 480,
+      sessionMaxHours: 168,
+      stepUpWindowMinutes: 15,
+    };
+  } else {
+    sessionPolicyForm.value = {
+      sessionIdleMinutes: 0,
+      sessionMaxHours: 720,
+      stepUpWindowMinutes: 30,
+    };
+  }
+}
+
+async function saveSessionPolicy() {
+  const idle = Math.trunc(Number(sessionPolicyForm.value.sessionIdleMinutes));
+  const maxH = Math.trunc(Number(sessionPolicyForm.value.sessionMaxHours));
+  const stepMin = Math.trunc(Number(sessionPolicyForm.value.stepUpWindowMinutes));
+  if (!Number.isFinite(idle) || (idle !== 0 && (idle < 5 || idle > 43200))) {
+    showToast('空闲超时需填 0（不限制）或 5 至 43200 分钟');
+    return;
+  }
+  if (!Number.isFinite(maxH) || maxH < 1 || maxH > 720) {
+    showToast('最长登录有效期需在 1 至 720 小时（30 天）之间');
+    return;
+  }
+  if (!Number.isFinite(stepMin) || stepMin < 1 || stepMin > 120) {
+    showToast('二次验证窗口需在 1 至 120 分钟之间');
+    return;
+  }
+  const summary = `空闲${idle === 0 ? '不限' : `${idle}分钟`} / 最长${maxH}小时`;
+  const ok = await requestStepUp(`修改登录会话超时策略（${summary}）`);
+  if (!ok) return;
+  sessionPolicySaving.value = true;
+  try {
+    const updated = await apiRequest<SessionPolicyDto>('/api/admin/session-policy', {
+      method: 'PUT',
+      body: {
+        sessionIdleMinutes: idle,
+        sessionMaxHours: maxH,
+        stepUpWindowMinutes: stepMin,
+      },
+    });
+    hydrateSessionPolicyDraft(updated);
+    await refreshSession();
+    showToast(`登录会话策略已保存（${summary}）`);
+    await loadAll();
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : '保存会话策略失败');
+  } finally {
+    sessionPolicySaving.value = false;
+  }
+}
+
 // URL & HTTP allowlist policy state
 const savedPolicy = ref<UrlPolicyDto>({
   allowedHostPatterns: [],
@@ -437,7 +529,7 @@ const adminTabs = computed(() => [
   { value: 'teams', label: '团队配置', count: teams.value.length },
   { value: 'policy', label: '系统设置' },
   { value: 'status', label: '运行与备份' },
-  { value: 'audit', label: '系统审计', count: sysAudit.value.length },
+  { value: 'audit', label: '系统审计', count: sysAuditTotal.value || sysAudit.value.length },
 ]);
 
 function hydrateBrandingDraft(b: BrandingDto) {
@@ -604,16 +696,35 @@ watch(
   { immediate: true },
 );
 
+async function loadSysAudit() {
+  const seq = ++sysAuditSeq;
+  const params = new URLSearchParams({
+    limit: String(sysAuditPageSize.value),
+    offset: String((sysAuditPage.value - 1) * sysAuditPageSize.value),
+  });
+  const res = await apiRequest<{ events: AuditEventDto[]; total?: number }>(
+    `/api/admin/audit?${params.toString()}`,
+  );
+  if (seq !== sysAuditSeq) return;
+  sysAudit.value = res.events;
+  sysAuditTotal.value = res.total ?? res.events.length;
+}
+
+watch([sysAuditPage, sysAuditPageSize], () => {
+  void loadSysAudit();
+});
+
 async function loadAll() {
-  const [uRes, tRes, brRes, secRes, pRes, sRes, bRes, aRes, pwRes] = await Promise.all([
+  const [uRes, tRes, brRes, secRes, sessRes, pRes, sRes, bRes, , pwRes] = await Promise.all([
     apiRequest<{ users: PlatformUserDto[] }>('/api/admin/users'),
     apiRequest<{ teams: typeof teams.value }>('/api/admin/teams'),
     apiRequest<BrandingDto>('/api/branding'),
     apiRequest<SecurityPolicyDto>('/api/admin/security-policy'),
+    apiRequest<SessionPolicyDto>('/api/admin/session-policy'),
     apiRequest<UrlPolicyDto>('/api/admin/url-policy'),
     apiRequest<SystemStatusDto>('/api/admin/status'),
     apiRequest<{ backups: typeof backups.value }>('/api/admin/backups'),
-    apiRequest<{ events: AuditEventDto[] }>('/api/admin/audit'),
+    loadSysAudit(),
     apiRequest<PasswordPolicy>('/api/auth/password-policy'),
   ]);
   users.value = uRes.users;
@@ -621,10 +732,10 @@ async function loadAll() {
   hydrateBrandingDraft(brRes);
   applyBranding(brRes);
   hydrateSecurityPolicyDraft(secRes);
+  hydrateSessionPolicyDraft(sessRes);
   hydratePolicyDraft(pRes);
   status.value = sRes;
   backups.value = bRes.backups;
-  sysAudit.value = aRes.events;
   passwordMinimum.value = passwordDraft.value = pwRes.minLength;
 }
 
@@ -675,6 +786,31 @@ const filteredUsers = computed(() => {
     if (!term) return true;
     return [u.displayName, u.username, u.jobTitle].join(' ').toLowerCase().includes(term);
   });
+});
+
+const pagedUsers = computed(() => {
+  const maxPage = Math.max(1, Math.ceil(filteredUsers.value.length / userPageSize.value));
+  const safe = Math.min(userPage.value, maxPage);
+  const start = (safe - 1) * userPageSize.value;
+  return filteredUsers.value.slice(start, start + userPageSize.value);
+});
+
+watch([userSearch, userStatusFilter], () => {
+  userPage.value = 1;
+});
+
+const pagedTeams = computed(() => {
+  const maxPage = Math.max(1, Math.ceil(teams.value.length / teamPageSize.value));
+  const safe = Math.min(teamPage.value, maxPage);
+  const start = (safe - 1) * teamPageSize.value;
+  return teams.value.slice(start, start + teamPageSize.value);
+});
+
+const pagedBackups = computed(() => {
+  const maxPage = Math.max(1, Math.ceil(backups.value.length / backupPageSize.value));
+  const safe = Math.min(backupPage.value, maxPage);
+  const start = (safe - 1) * backupPageSize.value;
+  return backups.value.slice(start, start + backupPageSize.value);
 });
 
 function fmtBytes(n: number | null | undefined): string {
@@ -999,7 +1135,7 @@ async function exitRecoveryMode() {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="u in filteredUsers" :key="u.id">
+          <tr v-for="u in pagedUsers" :key="u.id">
             <td>
               <span class="person">
                 <span class="avatar" :style="{ '--person': u.avatarColor }">{{ u.displayName[0] }}</span>
@@ -1070,7 +1206,14 @@ async function exitRecoveryMode() {
         </tbody>
       </table>
       </div>
-      <div class="table-end">显示 {{ filteredUsers.length }} / {{ users.length }} 个平台账号</div>
+      <HuiPagination
+        :page="userPage"
+        :page-size="userPageSize"
+        :total="filteredUsers.length"
+        :page-size-options="[15, 30, 50]"
+        @update:page="userPage = $event"
+        @update:page-size="userPageSize = $event"
+      />
     </section>
 
     <!-- Teams Tab -->
@@ -1086,7 +1229,7 @@ async function exitRecoveryMode() {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="t in teams" :key="t.id">
+          <tr v-for="t in pagedTeams" :key="t.id">
             <td><b>{{ t.name }}</b></td>
             <td><code>{{ t.slug }}</code></td>
             <td>{{ t.memberCount }}</td>
@@ -1101,6 +1244,15 @@ async function exitRecoveryMode() {
           </tr>
         </tbody>
       </table>
+      <HuiPagination
+        v-if="teams.length > teamPageSize"
+        :page="teamPage"
+        :page-size="teamPageSize"
+        :total="teams.length"
+        :page-size-options="[15, 30, 50]"
+        @update:page="teamPage = $event"
+        @update:page-size="teamPageSize = $event"
+      />
     </section>
 
     <!-- System Settings: Balanced 2-Column Bento Layout -->
@@ -1233,6 +1385,118 @@ async function exitRecoveryMode() {
               {{ securityPolicySaving ? '保存中…' : '保存验证策略' }}
             </button>
           </div>
+        </section>
+
+        <section class="sheet settings-card">
+          <div class="settings-head">
+            <span class="settings-head-icon"><Icon name="Clock3" :size="16" /></span>
+            <div style="flex: 1; min-width: 0">
+              <div class="row" style="gap: 8px">
+                <h2>登录会话与超时策略</h2>
+                <HuiBadge tone="success" size="sm" lamp style="margin-left: auto">实时生效</HuiBadge>
+              </div>
+              <p>自定义空闲自动注销与最长登录有效期，避免日常办公频繁掉线；保存后立即作用于所有活跃会话。</p>
+            </div>
+          </div>
+
+          <div class="pill-group" style="margin-bottom: 10px">
+            <button
+              type="button"
+              class="filter-pill"
+              :class="{
+                'is-active':
+                  sessionPolicyForm.sessionIdleMinutes === 30 &&
+                  sessionPolicyForm.sessionMaxHours === 8,
+              }"
+              @click="applySessionPreset('strict')"
+            >
+              严格安全
+            </button>
+            <button
+              type="button"
+              class="filter-pill"
+              :class="{
+                'is-active':
+                  sessionPolicyForm.sessionIdleMinutes === 480 &&
+                  sessionPolicyForm.sessionMaxHours === 168,
+              }"
+              @click="applySessionPreset('workday')"
+            >
+              常规办公（推荐）
+            </button>
+            <button
+              type="button"
+              class="filter-pill"
+              :class="{
+                'is-active':
+                  sessionPolicyForm.sessionIdleMinutes === 0 &&
+                  sessionPolicyForm.sessionMaxHours === 720,
+              }"
+              @click="applySessionPreset('intranet')"
+            >
+              内网长驻
+            </button>
+          </div>
+
+          <form @submit.prevent="saveSessionPolicy">
+            <div class="session-policy-grid">
+              <label class="form-group">
+                <span>空闲自动注销时长（分钟）</span>
+                <input
+                  v-model.number="sessionPolicyForm.sessionIdleMinutes"
+                  class="form-input"
+                  type="number"
+                  min="0"
+                  max="43200"
+                  step="1"
+                  required
+                />
+                <small style="color: var(--hui-muted)">填 0 表示不因空闲自动注销；正数范围 5 ~ 43200 分钟（30 天）</small>
+              </label>
+
+              <label class="form-group">
+                <span>最长登录有效期（小时）</span>
+                <input
+                  v-model.number="sessionPolicyForm.sessionMaxHours"
+                  class="form-input"
+                  type="number"
+                  min="1"
+                  max="720"
+                  step="1"
+                  required
+                />
+                <small style="color: var(--hui-muted)">超过此时长须重新登录，范围 1 ~ 720 小时（30 天）</small>
+              </label>
+
+              <label class="form-group">
+                <span>二次验证免重复窗口（分钟）</span>
+                <input
+                  v-model.number="sessionPolicyForm.stepUpWindowMinutes"
+                  class="form-input"
+                  type="number"
+                  min="1"
+                  max="120"
+                  step="1"
+                  required
+                />
+                <small style="color: var(--hui-muted)">通过二次验证后免重复输入密码/动态口令的时长（1 ~ 120 分钟）</small>
+              </label>
+            </div>
+
+            <div class="form-footer" style="margin-top: 12px">
+              <button
+                type="button"
+                class="btn sm"
+                @click="hydrateSessionPolicyDraft(savedSessionPolicy)"
+              >
+                还原
+              </button>
+              <button type="submit" class="btn primary sm" :disabled="sessionPolicySaving">
+                <Icon name="Clock3" :size="14" />
+                {{ sessionPolicySaving ? '保存中…' : '保存会话策略' }}
+              </button>
+            </div>
+          </form>
         </section>
 
         <section class="sheet settings-card">
@@ -1910,7 +2174,7 @@ async function exitRecoveryMode() {
                   暂无宿主机 age 快照记录；日常系统迁移推荐使用上方「加密迁移包 (.srbak)」直接导入导出。
                 </td>
               </tr>
-              <tr v-for="b in backups" :key="b.id">
+              <tr v-for="b in pagedBackups" :key="b.id">
                 <td><code>{{ b.fileName }}</code></td>
                 <td>{{ fmtBytes(b.sizeBytes) }}</td>
                 <td>{{ formatDate(b.createdAt, true) }}</td>
@@ -1951,6 +2215,15 @@ async function exitRecoveryMode() {
             </tbody>
           </table>
         </div>
+        <HuiPagination
+          v-if="backups.length > backupPageSize"
+          :page="backupPage"
+          :page-size="backupPageSize"
+          :total="backups.length"
+          :page-size-options="[10, 20, 50]"
+          @update:page="backupPage = $event"
+          @update:page-size="backupPageSize = $event"
+        />
       </section>
     </div>
 
@@ -1982,6 +2255,14 @@ async function exitRecoveryMode() {
           </tr>
         </tbody>
       </table>
+      <HuiPagination
+        :page="sysAuditPage"
+        :page-size="sysAuditPageSize"
+        :total="sysAuditTotal"
+        :page-size-options="[25, 50, 100]"
+        @update:page="sysAuditPage = $event"
+        @update:page-size="sysAuditPageSize = $event"
+      />
     </section>
     </Transition>
 

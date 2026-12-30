@@ -5,9 +5,11 @@ import { useRouter } from 'vue-router';
 import { ApiClientError, apiRequest } from '../api/client';
 import Icon from '../components/Icon.vue';
 import SlidingTabs from '../components/SlidingTabs.vue';
+import { locale, setLocale } from '../i18n';
 import {
   activeTeam,
   applySession,
+  applyTheme,
   appStore,
   loadTeamContext,
   showToast,
@@ -162,6 +164,57 @@ async function handleRecover() {
 <template>
   <div class="auth-page">
     <div class="auth-card">
+      <div class="auth-pref-bar">
+        <div class="pref-seg pref-seg-icon" role="radiogroup" aria-label="外观主题">
+          <button
+            type="button"
+            role="radio"
+            class="pref-seg-btn"
+            :class="{ active: appStore.theme === 'light' }"
+            :aria-checked="appStore.theme === 'light'"
+            title="浅色主题"
+            aria-label="浅色主题"
+            @click="applyTheme('light')"
+          >
+            <Icon name="Sun" :size="14" />
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="pref-seg-btn"
+            :class="{ active: appStore.theme === 'dark' }"
+            :aria-checked="appStore.theme === 'dark'"
+            title="深色主题"
+            aria-label="深色主题"
+            @click="applyTheme('dark')"
+          >
+            <Icon name="Moon" :size="14" />
+          </button>
+        </div>
+
+        <div class="pref-seg" role="radiogroup" aria-label="界面语言" data-no-i18n>
+          <button
+            type="button"
+            role="radio"
+            class="pref-seg-btn"
+            :class="{ active: locale === 'zh-CN' }"
+            :aria-checked="locale === 'zh-CN'"
+            @click="setLocale('zh-CN')"
+          >
+            中文
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="pref-seg-btn"
+            :class="{ active: locale === 'en-US' }"
+            :aria-checked="locale === 'en-US'"
+            @click="setLocale('en-US')"
+          >
+            EN
+          </button>
+        </div>
+      </div>
       <div class="auth-brand">
         <span class="auth-brand-icon"><Icon name="Pharos" :size="22" /></span>
         <div>

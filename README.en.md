@@ -4,8 +4,8 @@
   <h1>PharosDeck</h1>
 
   <p>
-    <strong>Self-Hosted, Air-Gapped Team Service Hub, Zero-Trust Vault, Health Center &amp; MCP Server</strong><br />
-    Navigate multi-environment internal systems, launch scenario workspaces, govern shared credentials, monitor uptime, and expose safe read/approval workflows to AI clients — in a single offline Docker container.
+    <strong>A self-hosted service hub for engineering and operations teams</strong><br />
+    Manage internal services, shared credentials, and uptime in one offline Docker container with a bilingual UI and a built-in MCP server.
   </p>
 
   <p>
@@ -55,11 +55,27 @@ Search for `订单 测试` (Orders · Test), open the matching log entry in the 
 
 ---
 
+## What’s new
+
+- **Switch languages offline.** Choose English or Simplified Chinese on the sign-in page or under **Account & Preferences**. You can also press `⌘K` / `Ctrl+K` and search for `> language`. Your browser remembers the selection.
+- **Browse large lists by page.** Adjust the page size in the service directory, workspaces, vault, and team access views. The server pages incidents and audit events and returns a count matching the active filters.
+- **Set session limits.** Go to **System Admin → Settings → Login Session & Timeout Policy** to adjust the three timers independently.
+
+| Session setting | Fresh install default | Configuration field |
+| --- | --- | --- |
+| Idle timeout | 8 hours | `sessionIdleMinutes: 480` |
+| Maximum lifetime | 7 days | `sessionMaxHours: 168` |
+| Step-up verification window | 15 minutes | `stepUpWindowMinutes: 15` |
+
+Setting the idle timeout to `0` still enforces the maximum lifetime. When you change the lifetime, the server recalculates expiration from each session’s original sign-in time. Shortening it may require some members to sign in again on their next request.
+
+---
+
 ## Why PharosDeck?
 
 Engineering teams running internal infrastructure typically juggle fragmented bookmarks, risky production links, untracked shared passwords, silent outages, and AI assistants that shouldn't touch secrets. **PharosDeck** ("Lighthouse Deck") brings these workflows into one self-contained, air-gapped control deck:
 
-- **Offline-First Single Container**: Built with Vue 3, Fastify, and Node.js 24 built-in SQLite (`WAL`). Zero external CDN calls, fonts, telemetry, or sidecar databases required.
+- **Offline operation**. Vue 3, Fastify, and Node.js 24 with built-in SQLite (WAL) run in one container. No external CDN, font service, telemetry, or separate database is required.
 - **Multi-Environment Service Navigation & `⌘K` Command Palette**: Organize services by team, custom groups, and environments (`Prod`, `Test`, `Dev`, `General`) with personal drag-and-drop ordering, offline favicon caching, Markdown runbooks, member-level service whitelists, and offline Pinyin/keyword command search.
 - **Scenario Workspaces & Parameterized Cross-System Lookups**: Bundle frequently used entries (e.g., *Daily Dev*, *Prod Release*, *Incident Triage*) with interactive checklists, runbooks, strict bound-environment drift protection, and parameterized URL templates (enter one order ID or trace ID to query multiple registered systems simultaneously).
 - **Built-in Encrypted Shared Credential Vault**: Manage team accounts, API keys, tokens, and SSH keys using **Argon2id** + **AES-256-GCM** envelope encryption with an external read-only master key. Enforces per-member per-credential grants, expiration, anti-self-grant, optional offline TOTP step-up, fail-closed single-field audited reveal, optimistic locking, rotation checklists, and offboarding handover.
@@ -185,7 +201,7 @@ Generate a scoped personal token under **MCP → Create Access Token**, then con
 
 ## Verification & Compatibility
 
-- **Automated Test Suite**: 50 automated tests (`37` server + `13` web) covering RBAC isolation, fail-closed audit injection, incident state machines, workspace environment drift protection, cross-host `.srbak` migration, master-key rotation, and MCP approvals.
+- **Automated Test Suite**: 54 automated tests (`38` server + `16` web) covering RBAC isolation, fail-closed audit injection, incident state machines, workspace environment drift protection, cross-host `.srbak` migration, master-key rotation, configurable session timeouts, server-side pagination, offline i18n, and MCP approvals.
 - **Load Benchmark**: Tested with 50 members, 1,000 services, 3,000 entries, and 20 concurrent users — search P95 `< 170ms`, audited single-field reveal P95 `< 160ms`, `0` unaudited reveals.
 - **Backward Compatibility Note**: Originally codenamed `service-router`. To keep existing `0.1.x` deployments and upgrade bundles seamlessly compatible, internal npm workspace names (`@service-router/*`), `SR_*` environment variables, `service-router.db`, and `.srbak` archive headers remain preserved.
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { locale, setLocale } from './i18n';
 import ChangePasswordModal from './components/ChangePasswordModal.vue';
 import HuiConfirmModal from './components/HuiConfirmModal.vue';
 import HuiSelect from './components/HuiSelect.vue';
@@ -23,7 +24,6 @@ import {
   resumeWelcomeBanner,
   setSidebarCompact,
   switchTeam,
-  toggleTheme,
 } from './stores/session';
 import { hasOpenDialog, useDialogLayer } from './utils/dialog-layer';
 import { useCardPointer } from './utils/surface-motion';
@@ -31,24 +31,30 @@ import { useCardPointer } from './utils/surface-motion';
 const route = useRoute();
 const router = useRouter();
 const trackCardPointer = useCardPointer();
-type UserMenuAnchor = 'none' | 'topbar' | 'rail' | 'sidebar';
-const userMenuAnchor = ref<UserMenuAnchor>('none');
+const accountMenuOpen = ref(false);
 const userDropdownRef = ref<HTMLElement | null>(null);
-const railUserBtnRef = ref<HTMLElement | null>(null);
-const sidebarUserBtnRef = ref<HTMLElement | null>(null);
-const sidebarUserMenuRef = ref<HTMLElement | null>(null);
 const mobileDrawerRef = ref<HTMLElement | null>(null);
 
-function toggleUserMenu(anchor: Exclude<UserMenuAnchor, 'none'>) {
-  userMenuAnchor.value = userMenuAnchor.value === anchor ? 'none' : anchor;
+const userAvatarBg = computed(() => appStore.session.user?.avatarColor || '#129d65');
+const userSubtitle = computed(() => {
+  const user = appStore.session.user;
+  if (!user) return '';
+  if (user.jobTitle && user.username && user.jobTitle !== user.username) {
+    return `${user.jobTitle} · @${user.username}`;
+  }
+  return user.jobTitle || `@${user.username}`;
+});
+
+function toggleAccountMenu() {
+  accountMenuOpen.value = !accountMenuOpen.value;
 }
 
-function closeUserMenu() {
-  userMenuAnchor.value = 'none';
+function closeAccountMenu() {
+  accountMenuOpen.value = false;
 }
 
 function handleSetSidebarCompact(compact: boolean) {
-  closeUserMenu();
+  closeAccountMenu();
   setSidebarCompact(compact);
 }
 const mobileViewport = window.matchMedia('(max-width: 820px)');
@@ -82,8 +88,8 @@ function handleGlobalKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     // LIFO modal/drawer stack handles Escape when any dialog/drawer is open
     if (hasOpenDialog()) return;
-    if (userMenuAnchor.value !== 'none') {
-      closeUserMenu();
+    if (accountMenuOpen.value) {
+      closeAccountMenu();
       return;
     }
     if (appStore.mobileMenuOpen) {
@@ -102,19 +108,15 @@ function handleGlobalKeydown(e: KeyboardEvent) {
 }
 
 function handleDocumentPointerDown(e: MouseEvent) {
-  if (userMenuAnchor.value === 'none') return;
+  if (!accountMenuOpen.value) return;
   const target = e.target as Node;
-  const insideKnown =
-    userDropdownRef.value?.contains(target) ||
-    railUserBtnRef.value?.contains(target) ||
-    sidebarUserBtnRef.value?.contains(target) ||
-    sidebarUserMenuRef.value?.contains(target);
-  if (!insideKnown) {
-    closeUserMenu();
+  if (!userDropdownRef.value?.contains(target)) {
+    closeAccountMenu();
   }
 }
 
 function goNav(name: string, query?: Record<string, string>) {
+  closeAccountMenu();
   appStore.mobileMenuOpen = false;
   void router.push(query ? { name, query } : { name });
 }
@@ -137,7 +139,7 @@ async function handleSelectTeam(teamId: string) {
 }
 
 async function handleLogout() {
-  closeUserMenu();
+  closeAccountMenu();
   appStore.mobileMenuOpen = false;
   await logout();
   await router.replace({ name: 'login' });
@@ -301,20 +303,6 @@ onBeforeUnmount(() => {
           @click="goNav('admin')"
         >
           <Icon name="Settings" :size="18" />
-        </button>
-
-        <button
-          ref="railUserBtnRef"
-          type="button"
-          class="lf-user-btn"
-          :title="appStore.session.user?.displayName"
-          :aria-label="appStore.session.user?.displayName || '当前账号'"
-          :aria-expanded="userMenuAnchor === 'rail'"
-          @click="toggleUserMenu('rail')"
-        >
-          <span class="lf-user-avatar">
-            {{ appStore.session.user?.displayName?.[0] }}
-          </span>
         </button>
       </div>
     </aside>
@@ -482,71 +470,8 @@ onBeforeUnmount(() => {
             <Icon name="Settings" :size="18" />
             <span class="lf-nav-label">系统管理</span>
           </button>
-
-          <button
-            ref="sidebarUserBtnRef"
-            type="button"
-            class="lf-user-btn"
-            :title="appStore.session.user?.displayName"
-            :aria-expanded="userMenuAnchor === 'sidebar'"
-            @click="toggleUserMenu('sidebar')"
-          >
-            <span class="lf-user-avatar">
-              {{ appStore.session.user?.displayName?.[0] }}
-            </span>
-            <span class="lf-user-meta">
-              <b style="display: block; font-size: 13px; color: var(--hui-text)">
-                {{ appStore.session.user?.displayName }}
-              </b>
-              <small style="display: block">
-                {{ appStore.session.user?.jobTitle || appStore.session.user?.username }}
-              </small>
-            </span>
-          </button>
         </div>
       </aside>
-    </Transition>
-
-    <!-- Sidebar bottom-left anchored user popover (pops beside the clicked sidebar avatar) -->
-    <Transition name="hui-pop-side">
-      <div
-        v-if="userMenuAnchor === 'rail' || userMenuAnchor === 'sidebar'"
-        ref="sidebarUserMenuRef"
-        class="dropdown-menu dropdown-menu-sidebar"
-        :class="{ 'is-expanded': userMenuAnchor === 'sidebar' }"
-        role="menu"
-      >
-        <template v-if="userMenuAnchor === 'rail'">
-          <div class="dropdown-user-head">
-            <b>{{ appStore.session.user?.displayName }}</b>
-            <small>{{ appStore.session.user?.jobTitle || appStore.session.user?.username }}</small>
-          </div>
-          <hr />
-        </template>
-        <button
-          type="button"
-          @click="
-            closeUserMenu();
-            appStore.changePasswordModalOpen = true;
-          "
-        >
-          <Icon name="LockKeyhole" :size="15" />修改密码
-        </button>
-        <button
-          type="button"
-          @click="
-            closeUserMenu();
-            appStore.totpModalOpen = true;
-          "
-        >
-          <Icon name="ShieldCheck" :size="15" />
-          {{ appStore.session.user?.totpEnabled ? '重新绑定离线 TOTP' : '绑定离线 TOTP' }}
-        </button>
-        <hr />
-        <button type="button" class="danger-link" @click="handleLogout">
-          <Icon name="Power" :size="15" />退出登录
-        </button>
-      </div>
     </Transition>
 
     <!-- Mobile Slide-Over Navigation Drawer (<= 820px) -->
@@ -704,28 +629,8 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <div class="lf-footer">
+        <div v-if="isPlatformAdmin" class="lf-footer">
           <button
-            type="button"
-            class="lf-nav-item"
-            @click="
-              appStore.mobileMenuOpen = false;
-              appStore.changePasswordModalOpen = true;
-            "
-          >
-            <Icon name="LockKeyhole" :size="18" />
-            <span class="lf-nav-label">修改密码</span>
-          </button>
-          <button
-            type="button"
-            class="lf-nav-item"
-            @click="toggleTheme"
-          >
-            <Icon :name="appStore.theme === 'dark' ? 'Sun' : 'Moon'" :size="18" />
-            <span class="lf-nav-label">{{ appStore.theme === 'dark' ? '切换浅色主题' : '切换深色主题' }}</span>
-          </button>
-          <button
-            v-if="isPlatformAdmin"
             type="button"
             class="lf-nav-item"
             :class="{ active: route.name === 'admin' }"
@@ -733,10 +638,6 @@ onBeforeUnmount(() => {
           >
             <Icon name="Settings" :size="18" />
             <span class="lf-nav-label">系统管理</span>
-          </button>
-          <button type="button" class="lf-nav-item" style="color: var(--hui-error)" @click="handleLogout">
-            <Icon name="Power" :size="18" />
-            <span class="lf-nav-label">退出登录</span>
           </button>
         </div>
       </aside>
@@ -779,76 +680,156 @@ onBeforeUnmount(() => {
 
           <NotificationBell />
 
-          <button
-            type="button"
-            class="hui-icon-btn lf-topbar-theme"
-            :title="appStore.theme === 'dark' ? '切换浅色主题' : '切换深色主题'"
-            :aria-label="appStore.theme === 'dark' ? '切换浅色主题' : '切换深色主题'"
-            @click="toggleTheme"
-          >
-            <Icon :name="appStore.theme === 'dark' ? 'Sun' : 'Moon'" :size="17" />
-          </button>
-
           <div ref="userDropdownRef" class="dropdown">
             <button
               type="button"
               class="btn lf-topbar-user-btn"
-              :aria-label="`当前用户：${appStore.session.user?.displayName || ''}`"
-              :aria-expanded="userMenuAnchor === 'topbar'"
-              @click="toggleUserMenu('topbar')"
+              :class="{ 'is-open': accountMenuOpen }"
+              :aria-label="`账号与偏好设置：${appStore.session.user?.displayName || ''}`"
+              :aria-expanded="accountMenuOpen"
+              aria-haspopup="menu"
+              @click="toggleAccountMenu"
             >
-              <span class="lf-topbar-user-avatar">
+              <span class="lf-topbar-user-avatar" :style="{ background: userAvatarBg }">
                 {{ appStore.session.user?.displayName?.[0] }}
               </span>
               <span class="lf-topbar-user-name">{{ appStore.session.user?.displayName }}</span>
-              <Icon name="ChevronDown" :size="14" class="lf-topbar-user-caret" style="color: var(--hui-tertiary)" />
+              <Icon
+                name="ChevronDown"
+                :size="14"
+                class="lf-topbar-user-caret"
+                :class="{ 'is-open': accountMenuOpen }"
+              />
             </button>
             <Transition name="hui-pop">
-              <div v-if="userMenuAnchor === 'topbar'" class="dropdown-menu">
+              <div
+                v-if="accountMenuOpen"
+                class="dropdown-menu account-popover"
+                role="menu"
+                aria-label="账号与偏好设置"
+              >
+                <div class="account-popover-head">
+                  <span class="account-popover-avatar" :style="{ background: userAvatarBg }">
+                    {{ appStore.session.user?.displayName?.[0] }}
+                  </span>
+                  <div class="account-popover-identity">
+                    <div class="account-popover-name-row">
+                      <b>{{ appStore.session.user?.displayName }}</b>
+                      <span v-if="isPlatformAdmin" class="account-role-pill">管理员</span>
+                    </div>
+                    <small>{{ userSubtitle }}</small>
+                  </div>
+                </div>
+
+                <div class="account-pref-group">
+                  <div class="account-pref-row">
+                    <span class="account-pref-label">外观</span>
+                    <div class="pref-seg" role="radiogroup" aria-label="外观主题">
+                      <button
+                        type="button"
+                        role="radio"
+                        class="pref-seg-btn"
+                        :class="{ active: appStore.theme === 'light' }"
+                        :aria-checked="appStore.theme === 'light'"
+                        @click="applyTheme('light')"
+                      >
+                        <Icon name="Sun" :size="13" />
+                        <span>浅色</span>
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        class="pref-seg-btn"
+                        :class="{ active: appStore.theme === 'dark' }"
+                        :aria-checked="appStore.theme === 'dark'"
+                        @click="applyTheme('dark')"
+                      >
+                        <Icon name="Moon" :size="13" />
+                        <span>深色</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="account-pref-row">
+                    <span class="account-pref-label">语言</span>
+                    <div class="pref-seg" role="radiogroup" aria-label="界面语言" data-no-i18n>
+                      <button
+                        type="button"
+                        role="radio"
+                        class="pref-seg-btn"
+                        :class="{ active: locale === 'zh-CN' }"
+                        :aria-checked="locale === 'zh-CN'"
+                        @click="setLocale('zh-CN')"
+                      >
+                        中文
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        class="pref-seg-btn"
+                        :class="{ active: locale === 'en-US' }"
+                        :aria-checked="locale === 'en-US'"
+                        @click="setLocale('en-US')"
+                      >
+                        EN
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <hr />
+
                 <button
                   type="button"
-                  class="lf-mobile-only-item"
+                  class="account-menu-item"
+                  role="menuitem"
                   @click="
-                    closeUserMenu();
-                    toggleTheme();
-                  "
-                >
-                  <Icon :name="appStore.theme === 'dark' ? 'Sun' : 'Moon'" :size="15" />
-                  {{ appStore.theme === 'dark' ? '切换浅色主题' : '切换深色主题' }}
-                </button>
-                <button
-                  type="button"
-                  @click="
-                    closeUserMenu();
+                    closeAccountMenu();
                     appStore.changePasswordModalOpen = true;
                   "
                 >
-                  <Icon name="LockKeyhole" :size="15" />修改密码
+                  <Icon name="LockKeyhole" :size="15" />
+                  <span>修改密码</span>
                 </button>
                 <button
                   type="button"
+                  class="account-menu-item"
+                  role="menuitem"
                   @click="
-                    closeUserMenu();
+                    closeAccountMenu();
                     appStore.totpModalOpen = true;
                   "
                 >
                   <Icon name="ShieldCheck" :size="15" />
-                  {{ appStore.session.user?.totpEnabled ? '重新绑定离线 TOTP' : '绑定离线 TOTP' }}
+                  <span>离线 TOTP</span>
+                  <span
+                    class="account-item-badge"
+                    :class="appStore.session.user?.totpEnabled ? 'is-ok' : 'is-muted'"
+                  >
+                    {{ appStore.session.user?.totpEnabled ? '已启用' : '未绑定' }}
+                  </span>
                 </button>
                 <button
                   v-if="isPlatformAdmin"
                   type="button"
-                  class="lf-mobile-only-item"
-                  @click="
-                    closeUserMenu();
-                    router.push({ name: 'admin' });
-                  "
+                  class="account-menu-item"
+                  role="menuitem"
+                  @click="goNav('admin')"
                 >
-                  <Icon name="Settings" :size="15" />系统管理
+                  <Icon name="Settings" :size="15" />
+                  <span>系统管理</span>
                 </button>
+
                 <hr />
-                <button type="button" class="danger-link" @click="handleLogout">
-                  <Icon name="Power" :size="15" />退出登录
+
+                <button
+                  type="button"
+                  class="account-menu-item danger-link"
+                  role="menuitem"
+                  @click="handleLogout"
+                >
+                  <Icon name="Power" :size="15" />
+                  <span>退出登录</span>
                 </button>
               </div>
             </Transition>

@@ -16,6 +16,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { apiRequest } from '../api/client';
 import HuiBadge from '../components/HuiBadge.vue';
+import HuiPagination from '../components/HuiPagination.vue';
 import HuiSelect from '../components/HuiSelect.vue';
 import Icon from '../components/Icon.vue';
 import MarkdownEditor from '../components/MarkdownEditor.vue';
@@ -116,6 +117,8 @@ const router = useRouter();
 const scopeFilter = ref<'all' | 'team' | 'personal'>('all');
 const envFilter = ref('');
 const searchQ = ref('');
+const wsPage = ref(1);
+const wsPageSize = ref(12);
 
 const workspaces = ref<WorkspaceDto[]>([]);
 const allEntries = ref<CommandIndexEntryDto[]>([]);
@@ -243,6 +246,20 @@ const filteredWorkspaces = computed(() => {
     return hay.includes(q);
   });
 });
+
+const pagedWorkspaces = computed(() => {
+  const maxPage = Math.max(1, Math.ceil(filteredWorkspaces.value.length / wsPageSize.value));
+  const safe = Math.min(wsPage.value, maxPage);
+  const start = (safe - 1) * wsPageSize.value;
+  return filteredWorkspaces.value.slice(start, start + wsPageSize.value);
+});
+
+watch(
+  () => [appStore.activeTeamId, scopeFilter.value, envFilter.value, searchQ.value],
+  () => {
+    wsPage.value = 1;
+  },
+);
 
 const generalEnvIds = computed(
   () => new Set(appStore.environments.filter((e) => e.isGeneral).map((e) => e.id)),
@@ -976,9 +993,10 @@ async function handleDeleteWorkspace(ws: WorkspaceDto) {
     </div>
 
     <!-- 工作空间卡片网格 -->
-    <section v-else class="ws-grid">
+    <div v-else>
+    <section class="ws-grid">
       <article
-        v-for="ws in filteredWorkspaces"
+        v-for="ws in pagedWorkspaces"
         :key="ws.id"
         class="ws-card"
         @click="openDrawer(ws)"
@@ -1128,6 +1146,17 @@ async function handleDeleteWorkspace(ws: WorkspaceDto) {
         </div>
       </article>
     </section>
+    <HuiPagination
+      v-if="filteredWorkspaces.length > wsPageSize"
+      class="hui-pagination-standalone"
+      :page="wsPage"
+      :page-size="wsPageSize"
+      :total="filteredWorkspaces.length"
+      :page-size-options="[12, 24, 48]"
+      @update:page="wsPage = $event"
+      @update:page-size="wsPageSize = $event"
+    />
+    </div>
 
     <!-- 工作空间详情与执行抽屉 -->
     <Transition name="hui-drawer">

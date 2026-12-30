@@ -105,6 +105,32 @@ export type SecurityPolicyDto = z.infer<typeof SecurityPolicyDtoSchema>;
 export const UpdateSecurityPolicyRequestSchema = SecurityPolicyDtoSchema;
 export type UpdateSecurityPolicyRequest = z.infer<typeof UpdateSecurityPolicyRequestSchema>;
 
+export const SessionPolicyDtoSchema = z.object({
+  // 0 表示不因空闲自动注销；正数范围 5 ~ 43200 分钟（30 天）
+  sessionIdleMinutes: z
+    .number()
+    .int()
+    .refine((v) => v === 0 || (v >= 5 && v <= 43200), {
+      message: '空闲超时需为 0（不限制）或 5 至 43200 分钟之间',
+    }),
+  // 最长会话有效期：1 ~ 720 小时（30 天）
+  sessionMaxHours: z
+    .number()
+    .int()
+    .min(1, '最长有效期至少 1 小时')
+    .max(720, '最长有效期最多 720 小时（30 天）'),
+  // 二次验证有效窗口：1 ~ 120 分钟
+  stepUpWindowMinutes: z
+    .number()
+    .int()
+    .min(1, '二次验证窗口至少 1 分钟')
+    .max(120, '二次验证窗口最多 120 分钟'),
+});
+export type SessionPolicyDto = z.infer<typeof SessionPolicyDtoSchema>;
+
+export const UpdateSessionPolicyRequestSchema = SessionPolicyDtoSchema;
+export type UpdateSessionPolicyRequest = z.infer<typeof UpdateSessionPolicyRequestSchema>;
+
 export const MigrationBundleCountsSchema = z.object({
   users: z.number().int().nonnegative(),
   teams: z.number().int().nonnegative(),

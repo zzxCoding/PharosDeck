@@ -354,7 +354,7 @@ onBeforeUnmount(() => {
                     <span class="vault-field-loading">正在解密并留痕…</span>
                   </template>
                   <template v-else-if="isFieldPlaintext(field)">
-                    {{ revealedFields[field] }}
+                    <span data-no-i18n>{{ revealedFields[field] }}</span>
                   </template>
                   <template v-else>
                     {{ maskedPlaceholder(field) }}

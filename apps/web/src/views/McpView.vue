@@ -10,6 +10,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { apiRequest } from '../api/client';
 import HuiBadge from '../components/HuiBadge.vue';
+import HuiPagination from '../components/HuiPagination.vue';
 import HuiSwitch from '../components/HuiSwitch.vue';
 import Icon from '../components/Icon.vue';
 import SlidingTabs from '../components/SlidingTabs.vue';
@@ -251,6 +252,24 @@ const filteredTools = computed(() => {
   );
 });
 
+const processedPage = ref(1);
+const processedPageSize = ref(10);
+const pagedProcessedProposals = computed(() => {
+  const maxPage = Math.max(1, Math.ceil(processedProposals.value.length / processedPageSize.value));
+  const safe = Math.min(processedPage.value, maxPage);
+  const start = (safe - 1) * processedPageSize.value;
+  return processedProposals.value.slice(start, start + processedPageSize.value);
+});
+
+const logPage = ref(1);
+const logPageSize = ref(20);
+const pagedLogs = computed(() => {
+  const maxPage = Math.max(1, Math.ceil(logs.value.length / logPageSize.value));
+  const safe = Math.min(logPage.value, maxPage);
+  const start = (safe - 1) * logPageSize.value;
+  return logs.value.slice(start, start + logPageSize.value);
+});
+
 async function loadAll() {
   const tid = appStore.activeTeamId;
   if (!tid) return;
@@ -272,6 +291,8 @@ watch(
     connections.value = [];
     proposals.value = [];
     logs.value = [];
+    processedPage.value = 1;
+    logPage.value = 1;
     void loadAll();
   },
   { immediate: true },
@@ -629,7 +650,7 @@ async function reviewProposal(p: McpProposalDto, decision: 'approve' | 'reject')
         <span>已同意或已拒绝的历史建议将归档展示在此处。</span>
       </div>
       <div
-        v-for="p in processedProposals"
+        v-for="p in pagedProcessedProposals"
         :key="p.id"
         class="sheet block"
       >
@@ -656,6 +677,16 @@ async function reviewProposal(p: McpProposalDto, decision: 'approve' | 'reject')
         </p>
         <p v-if="p.description" style="font-size: 12.5px; margin-top: 4px">{{ p.description }}</p>
       </div>
+      <HuiPagination
+        v-if="processedProposals.length > processedPageSize"
+        class="hui-pagination-standalone"
+        :page="processedPage"
+        :page-size="processedPageSize"
+        :total="processedProposals.length"
+        :page-size-options="[10, 20, 50]"
+        @update:page="processedPage = $event"
+        @update:page-size="processedPageSize = $event"
+      />
     </div>
 
     <!-- Tokens Tab -->
@@ -731,7 +762,7 @@ async function reviewProposal(p: McpProposalDto, decision: 'approve' | 'reject')
           </tr>
         </thead>
         <tbody>
-          <tr v-for="l in logs" :key="l.id">
+          <tr v-for="l in pagedLogs" :key="l.id">
             <td>{{ formatDate(l.createdAt, true) }}</td>
             <td>{{ l.actorDisplayName }}</td>
             <td>{{ l.clientName }}</td>
@@ -745,6 +776,15 @@ async function reviewProposal(p: McpProposalDto, decision: 'approve' | 'reject')
           </tr>
         </tbody>
       </table>
+      <HuiPagination
+        v-if="logs.length > 0"
+        :page="logPage"
+        :page-size="logPageSize"
+        :total="logs.length"
+        :page-size-options="[20, 50, 100]"
+        @update:page="logPage = $event"
+        @update:page-size="logPageSize = $event"
+      />
     </div>
     </Transition>
 
